@@ -52,6 +52,25 @@ class OfferEvaluation(msgspec.Struct, frozen=True):
     reason: str
 
 
+class SearchCandidateTrace(msgspec.Struct, frozen=True):
+    offer: CatalogOffer
+    fuzzy_score: float
+    matched_query: str
+    judge_tier: JudgmentTier | None
+    judge_reason: str | None
+    packs_needed: int | None
+    total_rub: Number | None
+    has_enough_stock: bool | None
+    outcome: str
+
+
+class SearchTrace(msgspec.Struct, frozen=True):
+    search_queries: list[str]
+    fuzzy_candidates_count: int
+    candidates: list[SearchCandidateTrace]
+    timings_ms: dict[str, float]
+
+
 class SearchRequest(msgspec.Struct, frozen=True):
     query: str
 
@@ -63,6 +82,7 @@ class SearchResponse(msgspec.Struct, frozen=True):
     selected: OfferEvaluation | None
     alternatives: list[OfferEvaluation]
     explanation: str
+    trace: SearchTrace | None = None
 
 
 class BatchRequestItem(msgspec.Struct, frozen=True):

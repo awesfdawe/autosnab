@@ -29,7 +29,7 @@ def _format_qty(value: Number, unit: BaseUnit) -> str:
     return f"{value} {_UNIT_LABELS[unit]}"
 
 
-def _evaluate_offer(
+def evaluate_offer(
     offer: CatalogOffer,
     tier: MatchTier,
     needed_qty: float,
@@ -133,7 +133,7 @@ def select_best_offers(
         if decision.tier == "analog" and not allow_analog:
             continue
 
-        evaluation = _evaluate_offer(
+        evaluation = evaluate_offer(
             offer=offer,
             tier=decision.tier,
             needed_qty=parsed.quantity,

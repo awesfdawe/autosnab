@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>АвтоСнаб — ИИ-подбор по каталогу</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-name">АвтоСнаб</span>
+        <span class="brand-sep">/</span>
+        <span class="brand-sub">подбор позиций по прайсу поставщиков</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="catalog-summary" class="meta-pill">Загрузка каталога…</span>
+        <button id="open-trace-top" type="button" class="btn-ghost" disabled>
+          Ход поиска
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="search-section" aria-label="Поиск по заявке">
+      <form id="search-form" class="search-bar">
+        <label for="query-input" class="sr-only">Поисковый запрос</label>
+        <input
+          id="query-input"
+          name="query"
+          type="text"
+          class="search-input"
+          placeholder="Опишите заявку, например: Нужно 750 г сливочного масла 82,5%"
+          autocomplete="off"
+          required
+        >
+        <button id="search-submit" type="submit" class="btn-primary">
+          Подобрать
+        </button>
+      </form>
+
+      <div class="examples-row" aria-label="Примеры запросов">
+        <span class="examples-label">Примеры:</span>
+        <button type="button" class="chip-btn" data-query="12 л молока 3.2 пастеризованного">12 л молока 3.2 пастеризованного</button>
+        <button type="button" class="chip-btn" data-query="Масло сливочное 82,5%, 750 г">Масло сливочное 82,5%, 750 г</button>
+        <button type="button" class="chip-btn" data-query="Филе куриной грудки охлажденное 25 кг, можно замороженное">Филе грудки охл. 25 кг, можно замороженное</button>
+        <button type="button" class="chip-btn" data-query="Молоко коровье безлактозное 3,2%, 2 л">Молоко безлактозное 3,2%, 2 л</button>
+        <button type="button" class="chip-btn" data-query="Филе грудки куриное охлажденное, 50 кг">Филе грудки охл., 50 кг</button>
+      </div>
+
+      <div id="search-error" class="alert-error" hidden></div>
+
+      <section id="result-panel" class="result-panel" hidden aria-live="polite"></section>
+    </section>
+
+    <section class="catalog-section" aria-label="Каталог предложений">
+      <div class="catalog-header">
+        <div class="catalog-title-group">
+          <h2 class="section-title">Каталог</h2>
+          <span id="catalog-count" class="catalog-count"></span>
+        </div>
+
+        <div class="catalog-controls">
+          <label class="toggle-chip" id="only-candidates-wrap" hidden>
+            <input type="checkbox" id="only-candidates-toggle">
+            <span>Участники последнего поиска</span>
+          </label>
+          <input
+            id="catalog-filter-input"
+            type="search"
+            class="filter-input"
+            placeholder="Фильтр по названию или ID…"
+          >
+          <select id="supplier-filter" class="filter-select" aria-label="Поставщик">
+            <option value="">Все поставщики</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="category-tabs" class="category-tabs" role="tablist" aria-label="Категории"></div>
+
+      <div id="catalog-grid" class="catalog-grid"></div>
+      <div id="catalog-empty" class="catalog-empty" hidden>
+        По заданным фильтрам в каталоге ничего не найдено.
+      </div>
+    </section>
+  </main>
+
+  <div id="trace-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="trace-drawer" class="drawer" hidden aria-labelledby="trace-title" role="dialog" aria-modal="true">
+    <div class="drawer-header">
+      <div>
+        <h3 id="trace-title" class="drawer-title">Как прошёл поиск</h3>
+        <p id="trace-subtitle" class="drawer-subtitle"></p>
+      </div>
+      <button id="close-trace" type="button" class="btn-icon" aria-label="Закрыть панель">×</button>
+    </div>
+    <div id="trace-body" class="drawer-body"></div>
+  </aside>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

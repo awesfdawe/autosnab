@@ -1,10 +1,13 @@
+from pathlib import Path
 from typing import Any
 
-from litestar import Litestar, get, post
+from litestar import Litestar, MediaType, get, post
 from litestar.config.cors import CORSConfig
 from litestar.datastructures import State
 from litestar.exceptions import ValidationException
 from litestar.params import JSONBody
+from litestar.response import File
+from litestar.static_files import create_static_files_router
 
 from autosnab.catalog import CatalogIndex
 from autosnab.config import load_settings
@@ -17,6 +20,17 @@ from autosnab.models import (
     SearchResponse,
 )
 from autosnab.service import ProcurementService
+
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@get("/", media_type=MediaType.HTML)
+async def index_page() -> File:
+    return File(
+        path=_STATIC_DIR / "index.html",
+        media_type="text/html",
+        content_disposition_type="inline",
+    )
 
 
 @get("/health")
@@ -78,8 +92,19 @@ def _build_default_service() -> ProcurementService:
 
 def create_app(service: ProcurementService | None = None) -> Litestar:
     active_service = service if service is not None else _build_default_service()
+    static_router = create_static_files_router(
+        path="/static",
+        directories=[_STATIC_DIR],
+    )
     return Litestar(
-        route_handlers=[health_check, list_catalog, search_offer, evaluate_batch],
+        route_handlers=[
+            index_page,
+            static_router,
+            health_check,
+            list_catalog,
+            search_offer,
+            evaluate_batch,
+        ],
         cors_config=CORSConfig(allow_origins=["*"]),
         state=State({"service": active_service}),
     )

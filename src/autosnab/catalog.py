@@ -58,6 +58,12 @@ class CatalogEntry(msgspec.Struct, frozen=True):
     search_full: str
 
 
+class ScoredCandidate(msgspec.Struct, frozen=True):
+    offer: CatalogOffer
+    score: float
+    matched_query: str
+
+
 class CatalogIndex:
     def __init__(self, offers: list[CatalogOffer]) -> None:
         self._offers = list(offers)
@@ -87,17 +93,22 @@ class CatalogIndex:
     def get_offer(self, offer_id: str) -> CatalogOffer | None:
         return self._by_id.get(offer_id)
 
-    def search_candidates(
+    def search_candidates_scored(
         self,
         queries: list[str],
         unit: BaseUnit | None = None,
         limit: int = 15,
         score_cutoff: float = 40.0,
-    ) -> list[CatalogOffer]:
-        normalized_queries = [
-            normalize_text(strip_pack_info(q)) for q in queries if q and q.strip()
-        ]
-        normalized_queries = [q for q in normalized_queries if q]
+    ) -> list[ScoredCandidate]:
+        query_pairs: list[tuple[str, str]] = []
+        for raw_query in queries:
+            stripped = raw_query.strip()
+            if not stripped:
+                continue
+            normalized = normalize_text(strip_pack_info(stripped))
+            if normalized:
+                query_pairs.append((stripped, normalized))
+
         pool = [
             entry
             for entry in self._entries
@@ -105,13 +116,18 @@ class CatalogIndex:
         ]
         if not pool:
             return []
-        if not normalized_queries:
-            return [entry.offer for entry in pool[:limit]]
+        if not query_pairs:
+            return [
+                ScoredCandidate(offer=entry.offer, score=0.0, matched_query="")
+                for entry in pool[:limit]
+            ]
 
-        scored: list[tuple[float, CatalogEntry]] = []
+        scored: list[tuple[float, str, CatalogEntry]] = []
+        scored_by_id: dict[str, tuple[float, str]] = {}
         for entry in pool:
             best_score = 0.0
-            for query in normalized_queries:
+            best_query = query_pairs[0][0]
+            for raw_query, query in query_pairs:
                 name_w = fuzz.WRatio(query, entry.search_name)
                 name_set = fuzz.token_set_ratio(query, entry.search_name)
                 full_set = fuzz.token_set_ratio(query, entry.search_full)
@@ -123,24 +139,32 @@ class CatalogIndex:
                 )
                 if score > best_score:
                     best_score = score
-            scored.append((best_score, entry))
+                    best_query = raw_query
+            scored.append((best_score, best_query, entry))
+            scored_by_id[entry.offer.offer_id] = (best_score, best_query)
 
-        scored.sort(key=lambda item: (-item[0], item[1].offer.offer_id))
+        scored.sort(key=lambda item: (-item[0], item[2].offer.offer_id))
 
-        selected_entries: list[CatalogEntry] = []
+        selected_items: list[ScoredCandidate] = []
         seen_ids: set[str] = set()
-        for score, entry in scored:
-            if score < score_cutoff and selected_entries:
+        for score, matched_query, entry in scored:
+            if score < score_cutoff and selected_items:
                 break
             if entry.offer.offer_id not in seen_ids:
-                selected_entries.append(entry)
+                selected_items.append(
+                    ScoredCandidate(
+                        offer=entry.offer,
+                        score=round(score, 1),
+                        matched_query=matched_query,
+                    )
+                )
                 seen_ids.add(entry.offer.offer_id)
-            if len(selected_entries) >= limit:
+            if len(selected_items) >= limit:
                 break
 
-        if len(selected_entries) < limit and selected_entries:
+        if len(selected_items) < limit and selected_items:
             top_categories = list(
-                dict.fromkeys(entry.offer.category for entry in selected_entries[:2])
+                dict.fromkeys(item.offer.category for item in selected_items[:2])
             )
             for category in top_categories:
                 for entry in pool:
@@ -148,11 +172,35 @@ class CatalogIndex:
                         entry.offer.category == category
                         and entry.offer.offer_id not in seen_ids
                     ):
-                        selected_entries.append(entry)
+                        score, matched_query = scored_by_id[entry.offer.offer_id]
+                        selected_items.append(
+                            ScoredCandidate(
+                                offer=entry.offer,
+                                score=round(score, 1),
+                                matched_query=matched_query,
+                            )
+                        )
                         seen_ids.add(entry.offer.offer_id)
-                        if len(selected_entries) >= limit:
+                        if len(selected_items) >= limit:
                             break
-                if len(selected_entries) >= limit:
+                if len(selected_items) >= limit:
                     break
 
-        return [entry.offer for entry in selected_entries]
+        return selected_items
+
+    def search_candidates(
+        self,
+        queries: list[str],
+        unit: BaseUnit | None = None,
+        limit: int = 15,
+        score_cutoff: float = 40.0,
+    ) -> list[CatalogOffer]:
+        return [
+            item.offer
+            for item in self.search_candidates_scored(
+                queries=queries,
+                unit=unit,
+                limit=limit,
+                score_cutoff=score_cutoff,
+            )
+        ]

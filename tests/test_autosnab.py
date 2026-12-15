@@ -274,6 +274,20 @@ def test_control_examples_and_api_endpoints() -> None:
     app = create_app(service=service)
 
     with TestClient(app=app) as client:
+        index_resp = client.get("/")
+        assert index_resp.status_code == 200
+        assert "text/html" in index_resp.headers["content-type"]
+        assert "attachment" not in index_resp.headers.get("content-disposition", "")
+        assert "АвтоСнаб" in index_resp.text
+
+        css_resp = client.get("/static/styles.css")
+        assert css_resp.status_code == 200
+        assert "attachment" not in css_resp.headers.get("content-disposition", "")
+
+        js_resp = client.get("/static/app.js")
+        assert js_resp.status_code == 200
+        assert "attachment" not in js_resp.headers.get("content-disposition", "")
+
         health = client.get("/health")
         assert health.status_code == 200
         assert health.json() == {"status": "ok", "offers_count": 50}
@@ -292,6 +306,13 @@ def test_control_examples_and_api_endpoints() -> None:
         assert d003_body["selected"]["surplus"] == 0.25
         assert d003_body["selected"]["total_rub"] == 920
         assert len(d003_body["alternatives"]) == 3
+        assert d003_body["trace"] is not None
+        assert d003_body["trace"]["fuzzy_candidates_count"] >= 3
+        assert any(
+            item["offer"]["offer_id"] == "P022" and item["outcome"] == "selected"
+            for item in d003_body["trace"]["candidates"]
+        )
+        assert "total" in d003_body["trace"]["timings_ms"]
 
         batch_payload = [
             {"request_id": req_id, "text": text} for req_id, text in queries.items()
@@ -357,6 +378,7 @@ def test_control_examples_and_api_endpoints() -> None:
 
 
 def test_settings_api_mode_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("autosnab.config.load_dotenv", lambda: False)
     monkeypatch.delenv("LLM_API_MODE", raising=False)
     monkeypatch.delenv("OPENAI_API_MODE", raising=False)
     assert load_settings().llm_api_mode == "chat_completions"
