@@ -183,7 +183,7 @@ def autocomplete_entries(offers: list[Offer]) -> list[AutocompleteEntry]:
 async def lifespan(app: Litestar) -> AsyncIterator[None]:
     offers = catalog()
     lexical_index()
-    dense = dense_index()
+    dense = dense_index() if os.getenv("EMBEDDING_MODE") == "onnx" else None
     app.state.runtime = Runtime(
         len(offers),
         autocomplete_entries(offers),

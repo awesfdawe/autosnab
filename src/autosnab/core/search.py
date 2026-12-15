@@ -11,6 +11,10 @@ from pathlib import Path
 from typing import Any
 
 import msgspec
+import numpy as np
+from fastembed import TextEmbedding
+from fastembed.common.model_description import ModelSource, PoolingType
+from numpy.typing import NDArray
 
 from .nlu import DEFAULTS, ParsedRequest, attributes, category_of, normalize_for_llm
 
@@ -39,6 +43,8 @@ def partial_similarity(token: str, title: str) -> float:
 
 
 ROOT = Path(__file__).resolve().parents[3]
+EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
+EMBEDDING_PATH = ROOT / "data/catalog_embeddings.npy"
 STOP_MODIFIERS = {
     "condensed",
     "oat",
@@ -178,34 +184,43 @@ def bm25(query: set[str], doc: list[str]) -> float:
     )
 
 
-@lru_cache(maxsize=1)
-def dense_index() -> tuple[Any, Any] | None:
-    path = ROOT / "data/catalog_embeddings.npy"
-    if not path.exists():
-        return None
-    try:
-        np = import_module("numpy")
-        TextEmbedding = import_module("fastembed").TextEmbedding
+def embedding_model(*, local_files_only: bool) -> TextEmbedding:
+    if EMBEDDING_MODEL not in {entry["model"] for entry in TextEmbedding.list_supported_models()}:
+        TextEmbedding.add_custom_model(
+            model=EMBEDDING_MODEL,
+            pooling=PoolingType.MEAN,
+            normalization=True,
+            sources=ModelSource(hf=EMBEDDING_MODEL),
+            dim=384,
+            model_file="onnx/model.onnx",
+        )
+    return TextEmbedding(
+        model_name=EMBEDDING_MODEL,
+        cache_dir=os.getenv("FASTEMBED_CACHE_PATH"),
+        local_files_only=local_files_only,
+        providers=["CPUExecutionProvider"],
+        threads=2,
+    )
 
-        matrix = np.load(path).astype(np.float32)
-        if len(matrix) != len(catalog()):
-            return None
-        matrix /= np.maximum(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-12)
-        return TextEmbedding(
-            model_name=os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
-        ), matrix
-    except ImportError, OSError, ValueError, RuntimeError:
-        return None
+
+@lru_cache(maxsize=1)
+def dense_index() -> tuple[TextEmbedding, NDArray[np.float32]]:
+    matrix = np.load(EMBEDDING_PATH, allow_pickle=False).astype(np.float32)
+    model = embedding_model(local_files_only=True)
+    if matrix.shape != (len(catalog()), model.embedding_size):
+        raise ValueError(f"Unexpected catalog embedding shape: {matrix.shape}")
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    if not np.isfinite(norms).all() or (norms == 0).any():
+        raise ValueError("Catalog embeddings must be finite and nonzero")
+    return model, matrix / norms
 
 
 def cosine_scores(query: str) -> list[float] | None:
-    if os.getenv("EMBEDDING_MODE") != "onnx" or not (index := dense_index()):
+    if os.getenv("EMBEDDING_MODE") != "onnx":
         return None
-    np = import_module("numpy")
-
-    model, matrix = index
+    model, matrix = dense_index()
     vector = next(iter(model.embed(["query: " + query])))
-    return (matrix @ vector / max(np.linalg.norm(vector), 1e-12)).tolist()
+    return (matrix @ vector / np.linalg.norm(vector)).tolist()
 
 
 def fuse_gated_rrf(

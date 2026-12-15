@@ -1,0 +1,502 @@
+[
+  {
+    "offer_id": "P011",
+    "supplier_id": "S3",
+    "category": "Молоко",
+    "name": "Молоко коровье пастеризованное 3,2%, 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 95,
+    "stock_packs": 20
+  },
+  {
+    "offer_id": "P012",
+    "supplier_id": "S4",
+    "category": "Молоко",
+    "name": "Молоко 3.2% паст. 6×1 л",
+    "base_unit": "l",
+    "pack_quantity": 6,
+    "pack_price_rub": 528,
+    "stock_packs": 5
+  },
+  {
+    "offer_id": "P013",
+    "supplier_id": "S5",
+    "category": "Молоко",
+    "name": "Молоко 3,2% ультрапастеризованное 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 91,
+    "stock_packs": 40
+  },
+  {
+    "offer_id": "P014",
+    "supplier_id": "S1",
+    "category": "Молоко",
+    "name": "Молоко пастеризованное 2,5%, 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 82,
+    "stock_packs": 30
+  },
+  {
+    "offer_id": "P015",
+    "supplier_id": "S2",
+    "category": "Молоко",
+    "name": "Напиток овсяный 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 125,
+    "stock_packs": 30
+  },
+  {
+    "offer_id": "P021",
+    "supplier_id": "S4",
+    "category": "Масло сливочное",
+    "name": "Масло сливочное 82,5% 180 г",
+    "base_unit": "kg",
+    "pack_quantity": 0.18,
+    "pack_price_rub": 189,
+    "stock_packs": 40
+  },
+  {
+    "offer_id": "P022",
+    "supplier_id": "S5",
+    "category": "Масло сливочное",
+    "name": "Масло слив. 82.5% монолит 1 кг",
+    "base_unit": "kg",
+    "pack_quantity": 1,
+    "pack_price_rub": 920,
+    "stock_packs": 12
+  },
+  {
+    "offer_id": "P023",
+    "supplier_id": "S1",
+    "category": "Масло сливочное",
+    "name": "Масло сливочное 82,5%, 500 г",
+    "base_unit": "kg",
+    "pack_quantity": 0.5,
+    "pack_price_rub": 480,
+    "stock_packs": 10
+  },
+  {
+    "offer_id": "P024",
+    "supplier_id": "S2",
+    "category": "Масло сливочное",
+    "name": "Масло сливочное 72,5% 1 кг",
+    "base_unit": "kg",
+    "pack_quantity": 1,
+    "pack_price_rub": 710,
+    "stock_packs": 20
+  },
+  {
+    "offer_id": "P025",
+    "supplier_id": "S3",
+    "category": "Масло сливочное",
+    "name": "Спред растительно-сливочный 1 кг",
+    "base_unit": "kg",
+    "pack_quantity": 1,
+    "pack_price_rub": 400,
+    "stock_packs": 20
+  },
+  {
+    "offer_id": "P031",
+    "supplier_id": "S5",
+    "category": "Мука",
+    "name": "Мука пшеничная высший сорт 2 кг",
+    "base_unit": "kg",
+    "pack_quantity": 2,
+    "pack_price_rub": 134,
+    "stock_packs": 25
+  },
+  {
+    "offer_id": "P032",
+    "supplier_id": "S1",
+    "category": "Мука",
+    "name": "Мука пшен. в/с мешок 10 кг",
+    "base_unit": "kg",
+    "pack_quantity": 10,
+    "pack_price_rub": 590,
+    "stock_packs": 7
+  },
+  {
+    "offer_id": "P033",
+    "supplier_id": "S2",
+    "category": "Мука",
+    "name": "Мука пшеничная в/с 25 кг",
+    "base_unit": "kg",
+    "pack_quantity": 25,
+    "pack_price_rub": 1350,
+    "stock_packs": 4
+  },
+  {
+    "offer_id": "P034",
+    "supplier_id": "S3",
+    "category": "Мука",
+    "name": "Мука пшеничная первый сорт 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 245,
+    "stock_packs": 20
+  },
+  {
+    "offer_id": "P035",
+    "supplier_id": "S4",
+    "category": "Мука",
+    "name": "Мука ржаная 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 290,
+    "stock_packs": 15
+  },
+  {
+    "offer_id": "P041",
+    "supplier_id": "S1",
+    "category": "Яйца",
+    "name": "Яйцо куриное С1, 10 шт",
+    "base_unit": "pcs",
+    "pack_quantity": 10,
+    "pack_price_rub": 110,
+    "stock_packs": 40
+  },
+  {
+    "offer_id": "P042",
+    "supplier_id": "S2",
+    "category": "Яйца",
+    "name": "Яйцо кур. C1 лоток 30 шт",
+    "base_unit": "pcs",
+    "pack_quantity": 30,
+    "pack_price_rub": 300,
+    "stock_packs": 10
+  },
+  {
+    "offer_id": "P043",
+    "supplier_id": "S3",
+    "category": "Яйца",
+    "name": "Яйца куриные С1 коробка 90 шт",
+    "base_unit": "pcs",
+    "pack_quantity": 90,
+    "pack_price_rub": 840,
+    "stock_packs": 4
+  },
+  {
+    "offer_id": "P044",
+    "supplier_id": "S4",
+    "category": "Яйца",
+    "name": "Яйцо куриное С0 10 шт",
+    "base_unit": "pcs",
+    "pack_quantity": 10,
+    "pack_price_rub": 130,
+    "stock_packs": 40
+  },
+  {
+    "offer_id": "P045",
+    "supplier_id": "S5",
+    "category": "Яйца",
+    "name": "Яйца перепелиные 20 шт",
+    "base_unit": "pcs",
+    "pack_quantity": 20,
+    "pack_price_rub": 120,
+    "stock_packs": 30
+  },
+  {
+    "offer_id": "P051",
+    "supplier_id": "S2",
+    "category": "Томаты",
+    "name": "Томаты свежие сливовидные 1 кг",
+    "base_unit": "kg",
+    "pack_quantity": 1,
+    "pack_price_rub": 175,
+    "stock_packs": 20
+  },
+  {
+    "offer_id": "P052",
+    "supplier_id": "S3",
+    "category": "Томаты",
+    "name": "Помидоры сливка свежие ящик 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 790,
+    "stock_packs": 6
+  },
+  {
+    "offer_id": "P053",
+    "supplier_id": "S4",
+    "category": "Томаты",
+    "name": "Томаты свежие круглые 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 690,
+    "stock_packs": 10
+  },
+  {
+    "offer_id": "P054",
+    "supplier_id": "S5",
+    "category": "Томаты",
+    "name": "Томаты черри свежие 250 г",
+    "base_unit": "kg",
+    "pack_quantity": 0.25,
+    "pack_price_rub": 99,
+    "stock_packs": 40
+  },
+  {
+    "offer_id": "P055",
+    "supplier_id": "S1",
+    "category": "Томаты",
+    "name": "Томаты резаные консервированные 2,5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 2.5,
+    "pack_price_rub": 310,
+    "stock_packs": 15
+  },
+  {
+    "offer_id": "P061",
+    "supplier_id": "S3",
+    "category": "Курица",
+    "name": "Филе грудки куриное охлажденное 2 кг",
+    "base_unit": "kg",
+    "pack_quantity": 2,
+    "pack_price_rub": 760,
+    "stock_packs": 8
+  },
+  {
+    "offer_id": "P062",
+    "supplier_id": "S4",
+    "category": "Курица",
+    "name": "Филе куриной грудки охл. короб 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 1800,
+    "stock_packs": 4
+  },
+  {
+    "offer_id": "P063",
+    "supplier_id": "S5",
+    "category": "Курица",
+    "name": "Грудка куриная филе заморож. 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 1500,
+    "stock_packs": 10
+  },
+  {
+    "offer_id": "P064",
+    "supplier_id": "S1",
+    "category": "Курица",
+    "name": "Филе бедра куриное охлажденное 2 кг",
+    "base_unit": "kg",
+    "pack_quantity": 2,
+    "pack_price_rub": 620,
+    "stock_packs": 12
+  },
+  {
+    "offer_id": "P065",
+    "supplier_id": "S2",
+    "category": "Курица",
+    "name": "Филе индейки охлажденное 2 кг",
+    "base_unit": "kg",
+    "pack_quantity": 2,
+    "pack_price_rub": 980,
+    "stock_packs": 10
+  },
+  {
+    "offer_id": "P071",
+    "supplier_id": "S4",
+    "category": "Сливки",
+    "name": "Сливки питьевые 33% 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 450,
+    "stock_packs": 10
+  },
+  {
+    "offer_id": "P072",
+    "supplier_id": "S5",
+    "category": "Сливки",
+    "name": "Сливки 33% короб 6×1 л",
+    "base_unit": "l",
+    "pack_quantity": 6,
+    "pack_price_rub": 2460,
+    "stock_packs": 3
+  },
+  {
+    "offer_id": "P073",
+    "supplier_id": "S1",
+    "category": "Сливки",
+    "name": "Сливки 33% 500 мл",
+    "base_unit": "l",
+    "pack_quantity": 0.5,
+    "pack_price_rub": 240,
+    "stock_packs": 20
+  },
+  {
+    "offer_id": "P074",
+    "supplier_id": "S2",
+    "category": "Сливки",
+    "name": "Сливки 20% 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 290,
+    "stock_packs": 30
+  },
+  {
+    "offer_id": "P075",
+    "supplier_id": "S3",
+    "category": "Сливки",
+    "name": "Сливки растительные для взбивания 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 250,
+    "stock_packs": 20
+  },
+  {
+    "offer_id": "P081",
+    "supplier_id": "S5",
+    "category": "Сыр",
+    "name": "Сыр моцарелла для пиццы 1 кг",
+    "base_unit": "kg",
+    "pack_quantity": 1,
+    "pack_price_rub": 690,
+    "stock_packs": 12
+  },
+  {
+    "offer_id": "P082",
+    "supplier_id": "S1",
+    "category": "Сыр",
+    "name": "Моцарелла пицца блок 2 кг",
+    "base_unit": "kg",
+    "pack_quantity": 2,
+    "pack_price_rub": 1280,
+    "stock_packs": 8
+  },
+  {
+    "offer_id": "P083",
+    "supplier_id": "S2",
+    "category": "Сыр",
+    "name": "Моцарелла в рассоле 125 г",
+    "base_unit": "kg",
+    "pack_quantity": 0.125,
+    "pack_price_rub": 120,
+    "stock_packs": 30
+  },
+  {
+    "offer_id": "P084",
+    "supplier_id": "S3",
+    "category": "Сыр",
+    "name": "Сыр сулугуни 1 кг",
+    "base_unit": "kg",
+    "pack_quantity": 1,
+    "pack_price_rub": 580,
+    "stock_packs": 15
+  },
+  {
+    "offer_id": "P085",
+    "supplier_id": "S4",
+    "category": "Сыр",
+    "name": "Сырный продукт для пиццы 2 кг",
+    "base_unit": "kg",
+    "pack_quantity": 2,
+    "pack_price_rub": 800,
+    "stock_packs": 15
+  },
+  {
+    "offer_id": "P091",
+    "supplier_id": "S1",
+    "category": "Масло растительное",
+    "name": "Масло подсолнечное рафинированное 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 130,
+    "stock_packs": 30
+  },
+  {
+    "offer_id": "P092",
+    "supplier_id": "S2",
+    "category": "Масло растительное",
+    "name": "Масло подсолнечное раф. 5 л",
+    "base_unit": "l",
+    "pack_quantity": 5,
+    "pack_price_rub": 580,
+    "stock_packs": 8
+  },
+  {
+    "offer_id": "P093",
+    "supplier_id": "S3",
+    "category": "Масло растительное",
+    "name": "Масло подсолнечное раф. короб 3×5 л",
+    "base_unit": "l",
+    "pack_quantity": 15,
+    "pack_price_rub": 1650,
+    "stock_packs": 3
+  },
+  {
+    "offer_id": "P094",
+    "supplier_id": "S4",
+    "category": "Масло растительное",
+    "name": "Масло подсолнечное нераф. 5 л",
+    "base_unit": "l",
+    "pack_quantity": 5,
+    "pack_price_rub": 530,
+    "stock_packs": 10
+  },
+  {
+    "offer_id": "P095",
+    "supplier_id": "S5",
+    "category": "Масло растительное",
+    "name": "Масло оливковое 1 л",
+    "base_unit": "l",
+    "pack_quantity": 1,
+    "pack_price_rub": 750,
+    "stock_packs": 20
+  },
+  {
+    "offer_id": "P101",
+    "supplier_id": "S2",
+    "category": "Рис",
+    "name": "Рис круглозерный 1 кг",
+    "base_unit": "kg",
+    "pack_quantity": 1,
+    "pack_price_rub": 118,
+    "stock_packs": 25
+  },
+  {
+    "offer_id": "P102",
+    "supplier_id": "S3",
+    "category": "Рис",
+    "name": "Рис круглозёрный мешок 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 510,
+    "stock_packs": 8
+  },
+  {
+    "offer_id": "P103",
+    "supplier_id": "S4",
+    "category": "Рис",
+    "name": "Рис круглозерный 25 кг",
+    "base_unit": "kg",
+    "pack_quantity": 25,
+    "pack_price_rub": 2350,
+    "stock_packs": 2
+  },
+  {
+    "offer_id": "P104",
+    "supplier_id": "S5",
+    "category": "Рис",
+    "name": "Рис длиннозерный 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 470,
+    "stock_packs": 10
+  },
+  {
+    "offer_id": "P105",
+    "supplier_id": "S1",
+    "category": "Рис",
+    "name": "Рис пропаренный 5 кг",
+    "base_unit": "kg",
+    "pack_quantity": 5,
+    "pack_price_rub": 460,
+    "stock_packs": 10
+  }
+]

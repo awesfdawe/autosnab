@@ -6,6 +6,7 @@ services:
         required: false
     environment:
       PORT: "8000"
+      EMBEDDING_MODE: "onnx"
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
