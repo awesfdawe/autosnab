@@ -15,14 +15,27 @@ import msgspec
 from .nlu import DEFAULTS, ParsedRequest, attributes, category_of, normalize_for_llm
 
 try:
-    token_set_ratio = import_module("rapidfuzz.fuzz").token_set_ratio
+    fuzz = import_module("rapidfuzz.fuzz")
 except ImportError:
+    fuzz = None
 
-    def token_set_ratio(a: str, b: str) -> float:
-        left, right = set(a.split()), set(b.split())
-        if left and right and (left <= right or right <= left):
-            return 100.0
-        return 100 * SequenceMatcher(None, sorted(left), sorted(right)).ratio()
+
+def token_similarity(left: str, right: str) -> float:
+    if fuzz is not None:
+        return fuzz.ratio(left, right)
+    return 100 * SequenceMatcher(None, left, right).ratio()
+
+
+def partial_similarity(token: str, title: str) -> float:
+    if fuzz is not None:
+        return fuzz.partial_ratio(token, title)
+    if token in title:
+        return 100
+    matcher = SequenceMatcher(None, token, title)
+    starts = {max(0, block.b - block.a) for block in matcher.get_matching_blocks()}
+    return max(
+        token_similarity(token, title[start : start + len(token)]) for start in starts
+    )
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -63,6 +76,19 @@ class Offer(msgspec.Struct):
     attrs: dict[str, str]
     search_name: str
     lemmas: list[str]
+
+
+def fuzzy_score(query: set[str], offer: Offer) -> float:
+    words = set(offer.lemmas) | set(re.findall(r"\w+", offer.search_name))
+    if not query or not words:
+        return 0
+    scores = []
+    for token in query:
+        score = max(token_similarity(token, word) for word in words)
+        if len(token) >= 4 and score >= 65:
+            score = 0.9 * score + 0.1 * partial_similarity(token, offer.search_name)
+        scores.append(score if score >= 76 else 0)
+    return sum(scores) / len(scores)
 
 
 @lru_cache(maxsize=1)
@@ -180,7 +206,7 @@ def fuse_gated_rrf(
 ) -> list[float]:
     channels = [
         (bm25_scores, 0.01, 0.5, weights[0]),
-        (fuzzy_scores, 45, 60, weights[1]),
+        (fuzzy_scores, 55, 76, weights[1]),
     ]
     if dense_scores is not None:
         channels.append((dense_scores, 0.35, 0.50, weights[2]))
@@ -207,13 +233,14 @@ def fuse_gated_rrf(
 
 def search(request: ParsedRequest, base_unit: str) -> list[Offer]:
     docs = catalog()
-    query = set(tokenize(request.product_core, request.category_hint))
+    product_tokens = set(tokenize(request.product_core, ""))
+    query = product_tokens | set(tokenize("", request.category_hint))
     tokens = query.union(request.hard_constraints.values())
     for allowed in request.allow_substitutions:
         tokens.update(allowed.values())
     scores = fuse_gated_rrf(
         [bm25(query, d.lemmas) for d in docs],
-        [token_set_ratio(request.product_core, d.search_name) for d in docs],
+        [fuzzy_score(product_tokens, d) for d in docs],
         cosine_scores(request.product_core),
         [set(d.attrs.values()) for d in docs],
         tokens,

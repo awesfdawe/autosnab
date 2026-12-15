@@ -76,11 +76,8 @@ def evaluate(request: ParsedRequest, mode: Mode) -> tuple[MatchResult, list[Cand
     facets: list[Resolution] = []
 
     def failure(reason: str) -> tuple[MatchResult, list[Candidate]]:
-        status = (
-            "needs_clarification" if reason == "needs_clarification" else "no_match"
-        )
         return MatchResult(
-            parsed, status, unit, None, [], explain([], reason), reason, facets
+            parsed, "no_match", unit, None, [], explain([], reason), reason, facets
         ), []
 
     if (
@@ -136,10 +133,22 @@ def evaluate(request: ParsedRequest, mode: Mode) -> tuple[MatchResult, list[Cand
                 if facet.status == "needs_clarification":
                     facets.append(facet)
                     parsed.missing_attrs.append(field)
-                    return failure("needs_clarification")
+                    reason = "needs_clarification"
+                    return MatchResult(
+                        parsed,
+                        reason,
+                        unit,
+                        None,
+                        [],
+                        explain([], reason),
+                        reason,
+                        facets,
+                    ), []
                 if all(field in offer.attrs for offer in available):
                     facets.append(facet)
-                    constraints[field] = facet.options[0].value
+            parsed.hard_constraints = constraints | {
+                facet.attr_name: facet.options[0].value for facet in facets
+            }
         valid.sort(key=lambda c: (c.status == "analog", c.total_rub, c.offer_id))
         return MatchResult(
             parsed, status, unit, valid[0], valid[1:3], explain(valid), None, facets

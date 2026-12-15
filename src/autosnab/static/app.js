@@ -10,26 +10,82 @@ const request = async (url, options = {}) => {
 const post = (url, data) => request(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})
 const fail = error => { $('error').textContent = error.message; $('error').classList.remove('d-none') }
 const run = async action => {
-  $('error').classList.add('d-none'); $('submit').disabled = true; $('spinner').classList.remove('d-none')
-  try { await action() } catch (error) { fail(error) } finally { $('submit').disabled = false; $('spinner').classList.add('d-none') }
+  if ($('submit').disabled) return
+  $('error').classList.add('d-none')
+  $('submit').disabled = true
+  $('spinner').classList.remove('d-none')
+  try {
+    await action()
+  } catch (error) {
+    fail(error)
+  } finally {
+    $('submit').disabled = false
+    $('spinner').classList.add('d-none')
+  }
 }
-const presets = ['Масло 82,5% 750 г', 'Филе куриной грудки охл. 25 кг, можно замороженное', 'Сливочное масло 750 г', 'Молоко 200 г', '12 л пастеризованного молока 3,2% и 45 куриных яиц С1']
-presets.forEach((value, i) => { const button = document.createElement('button'); button.className = 'btn btn-sm btn-outline-secondary'; button.textContent = i === 4 ? 'Общая корзина' : value; button.onclick = () => { $('text').value = value; $('cart').checked = i === 4; suggest() }; $('presets').append(button) })
+const presets = [
+  ['Масло 750 г', 'Масло сливочное 82,5% 750 г'],
+  ['Молоко 1 л', 'Молоко 1 л'],
+  ['Куриное филе', 'Филе куриной грудки охл. 25 кг, можно замороженное'],
+  ['Масло 500 г', 'Сливочное масло 500 г'],
+  ['Общая корзина', '12 л пастеризованного молока 3,2% и 45 куриных яиц С1', true]
+]
+presets.forEach(([label, value, cart = false]) => {
+  const button = document.createElement('button')
+  button.className = 'btn btn-sm btn-outline-secondary rounded-pill'
+  button.textContent = label
+  button.onclick = () => {
+    $('text').value = value
+    $('cart').checked = cart
+    $('suggestions').replaceChildren()
+  }
+  $('presets').append(button)
+})
 const normalize = text => text.toLowerCase().replaceAll('ё', 'е').trim()
 function suggest() {
   const area = $('text'), start = area.value.lastIndexOf('\n', area.selectionStart - 1) + 1, endIndex = area.value.indexOf('\n', area.selectionStart), end = endIndex < 0 ? area.value.length : endIndex
   const line = area.value.slice(start, end), suffix = line.match(/\s+\d+(?:[.,]\d+)?\s*(?:кг|г|гр|л|мл|шт|pcs|kg|ml|l|g)\.?\s*$/i)?.[0] || '', query = normalize(line.slice(0, line.length - suffix.length))
   $('suggestions').replaceChildren()
   if (!query) return
-  state.index.filter(item => item.search_name.includes(query) || normalize(item.name).includes(query)).slice(0, 8).forEach(item => { const button = document.createElement('button'); button.className = 'btn btn-sm btn-outline-primary'; button.textContent = item.name; button.onclick = () => { area.setRangeText(item.name + suffix, start, end, 'end'); area.focus(); $('suggestions').replaceChildren() }; $('suggestions').append(button) })
+  state.index.filter(item => item.search_name.includes(query) || normalize(item.name).includes(query)).slice(0, 8).forEach(item => { const button = document.createElement('button'); button.className = 'btn btn-sm btn-outline-success pill'; button.textContent = item.name; button.onclick = () => { area.setRangeText(item.name + suffix, start, end, 'end'); area.focus(); $('suggestions').replaceChildren() }; $('suggestions').append(button) })
 }
 $('text').addEventListener('input', suggest); $('text').addEventListener('click', suggest); $('text').addEventListener('keyup', suggest)
 function updateSummary() {
   const total = state.cart ? Number(state.cart.total_rub || 0) : state.results.reduce((sum, item) => sum + Number(item.selected?.total_rub || 0), 0)
   $('total').textContent = money(total); $('approval').classList.toggle('d-none', total <= Number($('budget').value))
-  const t = state.telemetry; $('telemetry').textContent = t ? `${t.latency_ms} мс · ${t.cache_hit ? 'кэш' : t.used_llm ? 'LLM' : 'правила'} · ${t.tokens_used} токенов · ${money(t.cost_rub)}` : ''
+  const t = state.telemetry
+  const source = t?.cache_hit ? 'кэш' : t?.llm_error ? 'сбой LLM, правила' : t?.used_llm ? 'LLM' : 'правила'
+  $('telemetry').textContent = t ? `${t.latency_ms} мс · ${source} · ${t.tokens_used} ток. · ${money(t.cost_rub)}` : ''
+  $('telemetry').title = t?.llm_error || ''
 }
 $('budget').oninput = updateSummary
+const units = {kg: 'кг', g: 'г', l: 'л', ml: 'мл', pcs: 'шт.', des: 'дес.'}
+const attributeNames = {
+  uht: 'ультрапастеризованное', pasteurized: 'пастеризованное', sterilized: 'стерилизованное',
+  dairy: 'молочное', oat: 'овсяное', goat: 'козье', spread: 'спред', plant: 'растительное',
+  condensed: 'сгущённое', chicken: 'куриное', quail: 'перепелиное', turkey: 'индейка', duck: 'утка',
+  wheat: 'пшеничная', rye: 'ржаная', corn: 'кукурузное', highest: 'высший сорт',
+  first: 'первый сорт', second: 'второй сорт', plum: 'сливовидные', round: 'круглые',
+  cherry: 'черри', canned: 'консервированные', fresh: 'свежее', frozen: 'замороженное',
+  chilled: 'охлаждённое', breast: 'грудка', thigh: 'бедро', wing: 'крыло', leg: 'голень',
+  product: 'сырный продукт', mozzarella: 'моцарелла', suluguni: 'сулугуни',
+  parmesan: 'пармезан', cheddar: 'чеддер', pizza: 'для пиццы', brine: 'в рассоле',
+  sunflower: 'подсолнечное', olive: 'оливковое', rapeseed: 'рапсовое', refined: 'рафинированное',
+  unrefined: 'нерафинированное', parboiled: 'пропаренный', long: 'длиннозёрный',
+  basmati: 'басмати', jasmine: 'жасмин', rice: 'рисовая'
+}
+function attributeLabel(name, value) {
+  if (name === 'fat_pct') return `${value}%`
+  if (name === 'lactose_free' && value === 'true') return 'без лактозы'
+  if (name === 'grain' && value === 'corn') return 'кукурузная'
+  if (name === 'rice_type' && value === 'round') return 'круглозёрный'
+  return attributeNames[value] || value
+}
+function attributeBadges(parsed) {
+  const labels = Object.entries(parsed.hard_constraints).map(([name, value]) => attributeLabel(name, value))
+  if (parsed.quantity != null) labels.push(`${parsed.quantity} ${units[parsed.unit] || parsed.unit}`)
+  return labels.length ? `<div class="d-flex flex-wrap gap-1 my-2">${labels.map(label => `<span class="badge rounded-pill text-bg-light">${escapeHtml(label)}</span>`).join('')}</div>` : ''
+}
 function candidate(c) { return `<strong>${escapeHtml(c.name)}</strong><div class="small">${escapeHtml(c.offer_id)} · ${escapeHtml(c.supplier_id)} · ${c.packs} уп. × ${Number(c.quantity) / c.packs} ${escapeHtml(c.unit)} = ${c.quantity} ${escapeHtml(c.unit)} · излишек ${c.surplus} ${escapeHtml(c.unit)}</div><strong>${money(c.total_rub)}</strong>` }
 function render() {
   $('results').replaceChildren()
@@ -41,10 +97,21 @@ function render() {
     const card = document.createElement('div'), color = result.status === 'exact' ? 'success' : ['analog', 'needs_clarification'].includes(result.status) ? 'warning' : 'danger'
     card.className = `card border-${color}`
     const title = {exact:'Точное совпадение', analog:'Разрешённый аналог', needs_clarification:'Нужно уточнение', no_match:'Не найдено'}[result.status] || result.status
-    const options = (result.facets || []).filter(f => f.status === 'needs_clarification').flatMap(f => f.options.map(o => `<button class="btn btn-sm btn-outline-primary facet" data-attr="${escapeHtml(f.attr_name)}" data-value="${escapeHtml(o.value)}">${escapeHtml(o.value)} · от ${money(o.min_pack_price)}</button>`)).join(' ')
+    const options = (result.facets || []).filter(f => f.status === 'needs_clarification').flatMap(f => f.options.map(o => `<button class="btn btn-outline-success pill facet" data-attr="${escapeHtml(f.attr_name)}" data-value="${escapeHtml(o.value)}">${escapeHtml(attributeLabel(f.attr_name, o.value))} · от ${money(o.min_pack_price)}</button>`)).join(' ')
     const alternatives = result.alternatives || []
-    card.innerHTML = `<div class="card-body"><span class="badge text-bg-${color}">${title}</span><div class="mt-2 fw-semibold">${escapeHtml(result.original || result.parsed_request.product_core)}</div><div class="small text-secondary">Разобрано: ${escapeHtml(JSON.stringify(result.parsed_request))}</div>${result.selected ? `<div class="my-2">${candidate(result.selected)}</div>` : ''}<p class="mb-2">${escapeHtml(result.explanation)}</p><div class="d-flex flex-wrap gap-1">${options}${result.quick_fix ? `<button class="btn btn-sm btn-outline-danger fix">${escapeHtml(result.quick_fix.label)}</button>` : ''}</div>${alternatives.length ? `<details class="mt-2"><summary>Сравнить альтернативы</summary>${alternatives.slice(0,3).map((c, i) => `<div class="border-top py-2">${candidate(c)} <button class="btn btn-sm btn-outline-success choose" data-index="${i}">Выбрать</button></div>`).join('')}</details>` : ''}</div>`
-    card.querySelectorAll('.facet').forEach(button => button.onclick = () => { const parsed = structuredClone(result.parsed_request); parsed.hard_constraints[button.dataset.attr] = button.dataset.value; parsed.missing_attrs = parsed.missing_attrs.filter(x => x !== button.dataset.attr); recalculate(index, parsed) })
+    card.innerHTML = `<div class="card-body"><span class="badge text-bg-${color}">${title}</span><div class="mt-2 fw-semibold">${escapeHtml(result.original || result.parsed_request.product_core)}</div>${attributeBadges(result.parsed_request)}${result.selected ? `<div class="my-2">${candidate(result.selected)}</div>` : ''}<p class="mb-2">${escapeHtml(result.explanation)}</p><div class="d-flex flex-wrap gap-1">${options}${result.quick_fix ? `<button class="btn btn-outline-danger pill fix">${escapeHtml(result.quick_fix.label)}</button>` : ''}</div>${alternatives.length ? `<details class="mt-2"><summary>Сравнить альтернативы</summary>${alternatives.slice(0,3).map((c, i) => `<div class="border-top py-2">${candidate(c)} <button class="btn btn-outline-success pill choose" data-index="${i}">Выбрать</button></div>`).join('')}</details>` : ''}</div>`
+    card.querySelectorAll('.facet').forEach(button => {
+      button.onclick = () => {
+        const {attr, value} = button.dataset
+        const parsed = structuredClone(result.parsed_request)
+        parsed.hard_constraints[attr] = value
+        parsed.missing_attrs = parsed.missing_attrs.filter(field => field !== attr)
+        parsed.allow_substitutions = parsed.allow_substitutions.filter(
+          variant => !(attr in variant) || variant[attr] === value
+        )
+        recalculate(index, parsed)
+      }
+    })
     card.querySelector('.fix')?.addEventListener('click', () => recalculate(index, result.quick_fix.parsed_request))
     card.querySelectorAll('.choose').forEach(button => button.onclick = () => { const chosen = alternatives[Number(button.dataset.index)]; result.alternatives = [result.selected, ...alternatives.filter(c => c !== chosen)].filter(Boolean); result.selected = chosen; result.status = chosen.status; render() })
     $('results').append(card)
@@ -59,5 +126,4 @@ function showDictionary(data) { state.overrides = data.custom_overrides; $('dict
 async function saveDictionary(overrides) { showDictionary(await request('/api/abbreviations', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({custom_overrides: overrides})})) }
 $('dictionary').addEventListener('show.bs.modal', () => run(async () => showDictionary(await request('/api/abbreviations'))))
 $('dictForm').onsubmit = event => { event.preventDefault(); run(async () => { await saveDictionary({...state.overrides, [$('dictKey').value]: $('dictValue').value}); $('dictForm').reset() }) }
-request('/api/health').then(data => { $('count').textContent = `${data.offers_count} SKU` }).catch(fail)
 request('/api/autocomplete').then(data => { state.index = data.map(item => ({...item, search_name: normalize(item.search_name)})) }).catch(fail)
