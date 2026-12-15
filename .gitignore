@@ -9,5 +9,55 @@ wheels/
 # Virtual environments
 .venv
 
-assets/*
-!assets/catalog.json
+# === AutoSnab Hackathon Ignores ===
+# Agent instructions, prompts & planning docs
+AGENTS.md
+CLAUDE.md
+docs/
+.codex/
+.cursor/
+.cursorrules
+.windsurf/
+.aider*
+setup_autosnab_docs.sh
+
+
+# Python environments, libraries & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local model caches & heavy weights
+.fastembed_cache/
+.cache/
+*.onnx
+
+# Frontend / Node libraries (if ever installed)
+node_modules/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Editor, IDE & OS files
+.zed/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
