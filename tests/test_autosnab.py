@@ -1,0 +1,427 @@
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from litestar.testing import TestClient
+
+from autosnab.app import create_app
+from autosnab.catalog import CatalogIndex, normalize_text, strip_pack_info
+from autosnab.config import load_settings
+from autosnab.llm import OpenAILLMClient
+from autosnab.models import (
+    CandidateJudgment,
+    CatalogOffer,
+    JudgeResponse,
+    ParsedQuery,
+)
+from autosnab.selector import select_best_offers
+from autosnab.service import ProcurementService
+
+CATALOG_PATH = Path(__file__).resolve().parent.parent / "catalog.json"
+
+
+class FakeLLMClient:
+    def __init__(
+        self,
+        parsed_by_text: dict[str, ParsedQuery],
+        judgments_by_text: dict[str, JudgeResponse],
+    ) -> None:
+        self._parsed_by_text = parsed_by_text
+        self._judgments_by_text = judgments_by_text
+
+    async def parse_query(self, text: str) -> ParsedQuery:
+        return self._parsed_by_text[text]
+
+    async def judge_candidates(
+        self,
+        original_query: str,
+        parsed: ParsedQuery,
+        candidates: list[CatalogOffer],
+    ) -> JudgeResponse:
+        response = self._judgments_by_text[original_query]
+        candidate_ids = {offer.offer_id for offer in candidates}
+        filtered = [d for d in response.decisions if d.offer_id in candidate_ids]
+        return JudgeResponse(decisions=filtered)
+
+
+def test_normalize_and_strip_pack_info() -> None:
+    assert normalize_text("Яйцо кур. C1 лоток 30 шт") == "яйцо кур. с1 лоток 30 шт"
+    assert (
+        normalize_text(strip_pack_info("Масло слив. 82,5% монолит 1 кг"))
+        == "масло слив. 82.5% монолит"
+    )
+    assert (
+        normalize_text(strip_pack_info("Молоко 3.2% паст. 6×1 л"))
+        == "молоко 3.2% паст."
+    )
+
+
+def test_catalog_fuzzy_recall_synonyms_and_homoglyphs() -> None:
+    catalog = CatalogIndex.from_json_file(CATALOG_PATH)
+    assert len(catalog.offers) == 50
+
+    tomato_hits = catalog.search_candidates(
+        ["помидоры сливка свежие", "томаты сливовидные"],
+        unit="kg",
+        limit=10,
+    )
+    tomato_ids = {offer.offer_id for offer in tomato_hits}
+    assert "P051" in tomato_ids
+    assert "P052" in tomato_ids
+
+    egg_hits = catalog.search_candidates(["яйца куриные C1"], unit="pcs", limit=10)
+    egg_ids = {offer.offer_id for offer in egg_hits}
+    assert {"P041", "P042", "P043"}.issubset(egg_ids)
+
+
+def test_selector_decimal_precision_and_tie_break() -> None:
+    offers = [
+        CatalogOffer(
+            offer_id="P200",
+            supplier_id="S2",
+            category="Тест",
+            name="Товар 100 г",
+            base_unit="kg",
+            pack_quantity=0.1,
+            pack_price_rub=100,
+            stock_packs=10,
+        ),
+        CatalogOffer(
+            offer_id="P100",
+            supplier_id="S1",
+            category="Тест",
+            name="Товар 100 г",
+            base_unit="kg",
+            pack_quantity=0.1,
+            pack_price_rub=100,
+            stock_packs=10,
+        ),
+    ]
+    parsed = ParsedQuery(
+        product_name="товар",
+        search_variants=["товар"],
+        quantity=0.3,
+        unit="kg",
+        required_attributes=[],
+        allowed_substitutions=[],
+    )
+    decisions = [
+        CandidateJudgment(offer_id="P200", tier="exact", reason="ok"),
+        CandidateJudgment(offer_id="P100", tier="exact", reason="ok"),
+    ]
+    result = select_best_offers("300 г товара", parsed, offers, decisions)
+    assert result.status == "exact"
+    assert result.selected is not None
+    assert result.selected.offer.offer_id == "P100"
+    assert result.selected.packs == 3
+    assert result.selected.actual_quantity == 0.3
+    assert result.selected.surplus == 0
+    assert result.selected.total_rub == 300
+
+
+def test_selector_blocks_unpermitted_analog_and_unit_mismatch() -> None:
+    offers = [
+        CatalogOffer(
+            offer_id="P063",
+            supplier_id="S5",
+            category="Курица",
+            name="Грудка куриная филе заморож. 5 кг",
+            base_unit="kg",
+            pack_quantity=5,
+            pack_price_rub=1500,
+            stock_packs=10,
+        ),
+        CatalogOffer(
+            offer_id="P011",
+            supplier_id="S3",
+            category="Молоко",
+            name="Молоко коровье пастеризованное 3,2%, 1 л",
+            base_unit="l",
+            pack_quantity=1,
+            pack_price_rub=95,
+            stock_packs=20,
+        ),
+    ]
+    parsed = ParsedQuery(
+        product_name="филе куриной грудки охлажденное",
+        search_variants=["филе куриной грудки"],
+        quantity=5.0,
+        unit="kg",
+        required_attributes=["охлажденное"],
+        allowed_substitutions=[],
+    )
+    decisions = [
+        CandidateJudgment(offer_id="P063", tier="analog", reason="замороженное"),
+        CandidateJudgment(offer_id="P011", tier="exact", reason="ошибка единицы"),
+    ]
+    result = select_best_offers("5 кг охлажденного филе", parsed, offers, decisions)
+    assert result.status == "no_match"
+    assert result.selected is None
+
+
+def test_control_examples_and_api_endpoints() -> None:
+    catalog = CatalogIndex.from_json_file(CATALOG_PATH)
+    queries = {
+        "D002": "12 л молока 3.2 пастеризованного",
+        "D003": "Масло сливочное 82,5%, 750 г",
+        "D012": "Филе куриной грудки охлажденное 25 кг, можно замороженное",
+        "D021": "Молоко коровье безлактозное 3,2%, 2 л",
+        "D022": "Филе грудки куриное охлажденное, 50 кг",
+    }
+    parsed_map = {
+        queries["D002"]: ParsedQuery(
+            product_name="молоко коровье пастеризованное 3.2%",
+            search_variants=["молоко пастеризованное 3.2%", "молоко 3.2% паст"],
+            quantity=12.0,
+            unit="l",
+            required_attributes=["3.2%", "пастеризованное"],
+            allowed_substitutions=[],
+        ),
+        queries["D003"]: ParsedQuery(
+            product_name="масло сливочное 82.5%",
+            search_variants=["масло сливочное 82.5%", "масло слив 82.5%"],
+            quantity=0.75,
+            unit="kg",
+            required_attributes=["82.5%"],
+            allowed_substitutions=[],
+        ),
+        queries["D012"]: ParsedQuery(
+            product_name="филе куриной грудки охлажденное",
+            search_variants=["филе куриной грудки", "грудка куриная филе"],
+            quantity=25.0,
+            unit="kg",
+            required_attributes=["филе куриной грудки", "охлажденное"],
+            allowed_substitutions=["можно замороженное"],
+        ),
+        queries["D021"]: ParsedQuery(
+            product_name="молоко коровье безлактозное 3.2%",
+            search_variants=["молоко безлактозное 3.2%", "молоко коровье 3.2%"],
+            quantity=2.0,
+            unit="l",
+            required_attributes=["безлактозное", "3.2%"],
+            allowed_substitutions=[],
+        ),
+        queries["D022"]: ParsedQuery(
+            product_name="филе грудки куриное охлажденное",
+            search_variants=["филе грудки куриное охлажденное", "филе куриной грудки"],
+            quantity=50.0,
+            unit="kg",
+            required_attributes=["филе куриной грудки", "охлажденное"],
+            allowed_substitutions=[],
+        ),
+    }
+    judgments_map = {
+        queries["D002"]: JudgeResponse(
+            decisions=[
+                CandidateJudgment(offer_id="P011", tier="exact", reason="совпадает"),
+                CandidateJudgment(offer_id="P012", tier="exact", reason="совпадает"),
+                CandidateJudgment(
+                    offer_id="P013", tier="reject", reason="ультрапастеризованное"
+                ),
+            ]
+        ),
+        queries["D003"]: JudgeResponse(
+            decisions=[
+                CandidateJudgment(offer_id="P021", tier="exact", reason="совпадает"),
+                CandidateJudgment(offer_id="P022", tier="exact", reason="совпадает"),
+                CandidateJudgment(offer_id="P023", tier="exact", reason="совпадает"),
+                CandidateJudgment(
+                    offer_id="P024", tier="reject", reason="жирность 72.5%"
+                ),
+            ]
+        ),
+        queries["D012"]: JudgeResponse(
+            decisions=[
+                CandidateJudgment(offer_id="P061", tier="exact", reason="совпадает"),
+                CandidateJudgment(offer_id="P062", tier="exact", reason="совпадает"),
+                CandidateJudgment(
+                    offer_id="P063",
+                    tier="analog",
+                    reason="замороженное вместо охлажденного по разрешению",
+                ),
+                CandidateJudgment(
+                    offer_id="P064", tier="reject", reason="бедро вместо грудки"
+                ),
+            ]
+        ),
+        queries["D021"]: JudgeResponse(
+            decisions=[
+                CandidateJudgment(
+                    offer_id="P011", tier="reject", reason="содержит лактозу"
+                ),
+                CandidateJudgment(
+                    offer_id="P012", tier="reject", reason="содержит лактозу"
+                ),
+            ]
+        ),
+        queries["D022"]: JudgeResponse(
+            decisions=[
+                CandidateJudgment(offer_id="P061", tier="exact", reason="совпадает"),
+                CandidateJudgment(offer_id="P062", tier="exact", reason="совпадает"),
+                CandidateJudgment(
+                    offer_id="P063", tier="reject", reason="замороженное не разрешено"
+                ),
+            ]
+        ),
+    }
+
+    service = ProcurementService(
+        catalog=catalog,
+        llm=FakeLLMClient(parsed_map, judgments_map),
+    )
+    app = create_app(service=service)
+
+    with TestClient(app=app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.json() == {"status": "ok", "offers_count": 50}
+
+        catalog_resp = client.get("/catalog")
+        assert catalog_resp.status_code == 200
+        assert len(catalog_resp.json()) == 50
+
+        search_d003 = client.post("/search", json={"query": queries["D003"]})
+        assert search_d003.status_code == 201
+        d003_body = search_d003.json()
+        assert d003_body["status"] == "exact"
+        assert d003_body["selected"]["offer"]["offer_id"] == "P022"
+        assert d003_body["selected"]["packs"] == 1
+        assert d003_body["selected"]["actual_quantity"] == 1
+        assert d003_body["selected"]["surplus"] == 0.25
+        assert d003_body["selected"]["total_rub"] == 920
+        assert len(d003_body["alternatives"]) == 3
+
+        batch_payload = [
+            {"request_id": req_id, "text": text} for req_id, text in queries.items()
+        ]
+        batch_resp = client.post("/evaluate", json=batch_payload)
+        assert batch_resp.status_code == 201
+        by_id = {item["request_id"]: item for item in batch_resp.json()}
+
+        assert by_id["D002"] == {
+            "request_id": "D002",
+            "status": "exact",
+            "offer_id": "P012",
+            "packs": 2,
+            "quantity": 12,
+            "unit": "l",
+            "total_rub": 1056,
+        }
+        assert by_id["D003"] == {
+            "request_id": "D003",
+            "status": "exact",
+            "offer_id": "P022",
+            "packs": 1,
+            "quantity": 1,
+            "unit": "kg",
+            "total_rub": 920,
+        }
+        assert by_id["D012"] == {
+            "request_id": "D012",
+            "status": "analog",
+            "offer_id": "P063",
+            "packs": 5,
+            "quantity": 25,
+            "unit": "kg",
+            "total_rub": 7500,
+        }
+        assert by_id["D021"] == {
+            "request_id": "D021",
+            "status": "no_match",
+            "offer_id": None,
+            "packs": None,
+            "quantity": None,
+            "unit": "l",
+            "total_rub": None,
+        }
+        assert by_id["D022"] == {
+            "request_id": "D022",
+            "status": "no_match",
+            "offer_id": None,
+            "packs": None,
+            "quantity": None,
+            "unit": "kg",
+            "total_rub": None,
+        }
+
+        dup_resp = client.post(
+            "/evaluate",
+            json=[
+                {"request_id": "D002", "text": queries["D002"]},
+                {"request_id": "D002", "text": queries["D002"]},
+            ],
+        )
+        assert dup_resp.status_code == 400
+
+
+def test_settings_api_mode_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LLM_API_MODE", raising=False)
+    monkeypatch.delenv("OPENAI_API_MODE", raising=False)
+    assert load_settings().llm_api_mode == "chat_completions"
+
+    monkeypatch.setenv("LLM_API_MODE", "responses")
+    assert load_settings().llm_api_mode == "responses"
+
+    monkeypatch.setenv("LLM_API_MODE", "chat")
+    assert load_settings().llm_api_mode == "chat_completions"
+
+    monkeypatch.setenv("LLM_API_MODE", "invalid_mode")
+    with pytest.raises(ValueError, match="Unsupported LLM_API_MODE"):
+        load_settings()
+
+
+def test_openai_client_switches_between_responses_and_chat_completions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sample_json = (
+        '{"product_name":"молоко","search_variants":["молоко"],'
+        '"quantity":2,"unit":"l","required_attributes":[],"allowed_substitutions":[],'
+        '"unit_error":null}'
+    )
+
+    chat_calls: list[dict[str, Any]] = []
+    responses_calls: list[dict[str, Any]] = []
+
+    async def fake_chat_create(**kwargs: Any) -> Any:
+        chat_calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=sample_json))]
+        )
+
+    async def fake_responses_create(**kwargs: Any) -> Any:
+        responses_calls.append(kwargs)
+        return SimpleNamespace(output_text=sample_json)
+
+    chat_client = OpenAILLMClient(
+        api_key="test",
+        model="gpt-4o-mini",
+        api_mode="chat_completions",
+    )
+    monkeypatch.setattr(
+        chat_client._client.chat.completions, "create", fake_chat_create
+    )
+    monkeypatch.setattr(chat_client._client.responses, "create", fake_responses_create)
+
+    parsed_chat = asyncio.run(chat_client.parse_query("2 л молока"))
+    assert parsed_chat.quantity == 2
+    assert len(chat_calls) == 1
+    assert len(responses_calls) == 0
+    assert chat_calls[0]["response_format"]["type"] == "json_schema"
+
+    resp_client = OpenAILLMClient(
+        api_key="test",
+        model="gpt-4o-mini",
+        api_mode="responses",
+    )
+    monkeypatch.setattr(
+        resp_client._client.chat.completions, "create", fake_chat_create
+    )
+    monkeypatch.setattr(resp_client._client.responses, "create", fake_responses_create)
+
+    parsed_resp = asyncio.run(resp_client.parse_query("2 л молока"))
+    assert parsed_resp.unit == "l"
+    assert len(chat_calls) == 1
+    assert len(responses_calls) == 1
+    assert responses_calls[0]["text"]["format"]["type"] == "json_schema"
