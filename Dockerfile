@@ -13,12 +13,7 @@ COPY pyproject.toml uv.lock .python-version README.md ./
 COPY src/ src/
 COPY assets/catalog.json assets/catalog.json
 
-RUN --mount=type=bind,source=.,target=/context set -eu; \
-    for directory in data scripts; do \
-        if [ -d "/context/$directory" ]; then cp -a "/context/$directory" .; fi; \
-    done; \
-    mkdir -p src/autosnab/static; \
-    uv sync --frozen --no-dev; \
+RUN uv sync --frozen --no-dev && \
     uv pip install --no-deps openpyxl==3.1.5 et-xmlfile==2.0.0
 
 EXPOSE ${PORT}
