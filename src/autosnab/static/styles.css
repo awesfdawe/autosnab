@@ -1,0 +1,5 @@
+.app-width { max-width: 820px; }
+main { padding-bottom: 12rem !important; }
+.budget { width: 7rem; }
+#suggestions button { white-space: nowrap; }
+pre { white-space: pre-wrap; }
