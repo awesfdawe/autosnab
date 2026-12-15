@@ -152,3 +152,93 @@ def test_csv_export(client: TestClient) -> None:
     assert list(csv.DictReader(StringIO(content), dialect=dialect)) == [
         {key: str(value) for key, value in row.items()}
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "core", "unit"),
+    [
+        ("моло 3,2%", "молоко 3.2%", "l"),
+        ("масло сливочное 82,5%", "масло сливочное 82.5%", "kg"),
+    ],
+)
+def test_missing_quantity_selects_one_pack(
+    client: TestClient, text: str, core: str, unit: str
+) -> None:
+    response = client.post("/api/match", json={"text": text})
+    assert response.is_success
+    assert "needs_approval" not in response.json()
+    result = response.json()["results"][0]
+    assert result["status"] == "exact"
+    assert result["parsed_request"]["product_core"] == core
+    assert result["parsed_request"]["quantity"] is None
+    assert result["selected"]["packs"] == 1
+    assert result["selected"]["unit"] == unit
+    assert "Количество не указано" in result["explanation"]
+    assert Decimal(result["selected"]["surplus"]) == 0
+    assert result["selected"]["name"] in {
+        entry["name"] for entry in client.get("/api/autocomplete").json()
+    }
+    assert all(offer["packs"] == 1 for offer in result["alternatives"])
+
+    batch = client.post("/api/batch", json=[{"request_id": "missing", "text": text}])
+    assert batch.json()[0]["status"] == "no_match"
+
+
+def test_invalid_quantity_still_fails_interactively(client: TestClient) -> None:
+    result = client.post("/api/match", json={"text": "молоко 0 л"}).json()["results"][0]
+    assert result["status"] == "no_match"
+    assert result["reason"] == "invalid_quantity"
+
+
+def test_autocomplete_groups_pack_variants_and_shows_minimum_price(
+    client: TestClient,
+) -> None:
+    entries = client.get("/api/autocomplete").json()
+    butter = [entry for entry in entries if entry["name"] == "Масло сливочное 82,5%"]
+    assert len(butter) == 1
+    assert Decimal(butter[0]["min_pack_price"]) == Decimal(189)
+
+
+def test_dictionary_base_entries_can_be_overridden_and_reset(
+    client: TestClient,
+) -> None:
+    defaults = client.get("/api/abbreviations").json()
+    assert "с/м" in defaults["ambiguous"]
+    overrides = {"паст.": "ультрапастеризованное", "слив.": "молоко", "с/м": "молоко"}
+    try:
+        updated = client.put("/api/abbreviations", json={"custom_overrides": overrides})
+        assert updated.is_success
+        assert updated.json()["custom_overrides"] == overrides
+        result = client.post("/api/match", json={"text": "слив. паст. 3,2%"}).json()[
+            "results"
+        ][0]
+        assert result["parsed_request"]["hard_constraints"]["processing"] == "uht"
+        assert "ультрапастеризованное" in result["attribute_labels"]
+        result = client.post("/api/match", json={"text": "с/м 3,2%"}).json()["results"][
+            0
+        ]
+        assert result["parsed_request"]["category_hint"] == "milk"
+        reset = client.put("/api/abbreviations", json={"reset": True})
+        assert reset.json() == defaults
+        frozen = client.post(
+            "/api/match", json={"text": "филе куриной грудки с/м 1 кг"}
+        ).json()["results"][0]
+        assert frozen["parsed_request"]["hard_constraints"]["state"] == "frozen"
+        assert "замороженное" in frozen["attribute_labels"]
+    finally:
+        client.put(
+            "/api/abbreviations",
+            json={"custom_overrides": defaults["custom_overrides"]},
+        )
+
+
+def test_processing_facet_options_have_russian_labels(client: TestClient) -> None:
+    result = client.post("/api/match", json={"text": "молоко 3,2% 1 л"}).json()[
+        "results"
+    ][0]
+    assert result["status"] == "needs_clarification"
+    options = result["facets"][-1]["options"]
+    assert {option["label"] for option in options} == {
+        "пастеризованное",
+        "ультрапастеризованное",
+    }

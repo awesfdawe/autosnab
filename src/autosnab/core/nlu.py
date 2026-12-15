@@ -14,7 +14,7 @@ from typing import Any
 import msgspec
 
 type Abbreviations = Mapping[str, str | Mapping[str, str]]
-PROMPT_VERSION = "3"
+PROMPT_VERSION = "4"
 UNITS = {
     "kg": r"кг|килограмм\w*|кило|kg",
     "g": r"г|гр|грамм\w*|g",
@@ -72,8 +72,8 @@ RULES = {
     "variety": {"plum": r"слив(?:овид|к)", "round": "кругл", "cherry": "черри"},
     "state": {
         "canned": "консерв|конс\\b",
+        "frozen": r"замор|зам\b|морож|свежеморож",
         "fresh": "свеж",
-        "frozen": r"замор|зам\b|морож",
         "chilled": r"охл|охлаж",
     },
     "cut": {"breast": "груд", "thigh": "бед", "wing": "крыл", "leg": "голен|окороч"},
@@ -130,6 +130,36 @@ DEFAULTS = {
 }
 
 
+PRODUCT_NAMES = {
+    "milk": "молоко",
+    "butter": "масло сливочное",
+    "oil": "масло растительное",
+    "cream": "сливки",
+    "flour": "мука пшеничная",
+    "egg": "яйцо куриное",
+    "tomato": "томаты",
+    "poultry": "филе куриной грудки",
+    "cheese": "сыр моцарелла",
+    "rice": "рис",
+}
+DEFAULT_UNAMBIGUOUS = {
+    "паст.": "пастеризованное",
+    "пшен.": "пшеничная",
+    "кур.": "куриное",
+    "раст.": "растительное",
+    "охл.": "охлаждённое",
+    "зам.": "замороженное",
+    "подс.": "подсолнечное",
+    "раф.": "рафинированное",
+    "нераф.": "нерафинированное",
+}
+DEFAULT_AMBIGUOUS = {
+    "слив.": "сливочное / сливки",
+    "мол.": "молочные / молоко",
+    "с/м": "свежемороженое",
+}
+
+
 class ParsedRequest(msgspec.Struct, kw_only=True):
     product_core: str
     category_hint: str = ""
@@ -154,31 +184,21 @@ def normalize_for_llm(text: str, abbrev_config: Abbreviations | None = None) -> 
     text = re.sub(r"(?<=\d),(?=\d)", ".", text.lower().replace("ё", "е"))
     text = re.sub(r"(?<=[а-я])\.(?=[а-я])", ". ", text)
     text = re.sub(r"\b[cс]([01оo])\b", lambda m: "с1" if m[1] == "1" else "с0", text)
-    defaults = {
-        "паст.": "пастеризованное",
-        "пшен.": "пшеничная",
-        "кур.": "куриное",
+    contextual = {
         "слив.": "сливочное" if "масл" in text else "сливки",
-        "раст.": "растительное",
-        "охл.": "охлажденное",
-        "зам.": "замороженное",
-        "с/м": "свежемороженое",
-        "подс.": "подсолнечное",
         "мол.": "молочные" if "сливк" in text else "молоко",
-        "раф.": "рафинированное",
-        "нераф.": "нерафинированное",
+        "с/м": DEFAULT_AMBIGUOUS["с/м"],
     }
     config = abbrev_config or {}
-    replacements = dict(defaults)
+    replacements = DEFAULT_UNAMBIGUOUS | contextual
     for tier in ("ambiguous", "unambiguous", "custom_overrides"):
         values = config.get(tier, {})
         if isinstance(values, Mapping):
-            for key, value in values.items():
-                replacements[key.lower()] = (
-                    f"{key} ({value})" if tier == "ambiguous" else value
-                )
-        if tier == "ambiguous":
-            replacements.update(defaults)
+            replacements.update(
+                (key.lower(), f"{key} ({value})" if tier == "ambiguous" else value)
+                for key, value in values.items()
+                if tier != "ambiguous" or key.lower() not in contextual
+            )
     replacements.update({k.lower(): v for k, v in config.items() if isinstance(v, str)})
     pattern = "|".join(map(re.escape, sorted(replacements, key=len, reverse=True)))
     text = re.sub(
@@ -229,34 +249,48 @@ def attributes(text: str, category: str) -> dict[str, str]:
 
 
 def normalize_product_core(core: str, unit: str) -> str:
-    from .search import LABELS, catalog, lemma, token_similarity
+    from .search import catalog, token_similarity
 
     category = category_of(core, unit)
     roots = {
         label.split()[0]: label
-        for group, label in LABELS.items()
+        for group, label in PRODUCT_NAMES.items()
         if not category or group == category
     }
-    if category in ("butter", "oil") or not category:
-        roots["масло"] = LABELS["oil" if unit in ("l", "ml") else "butter"]
-    known_words = {word for offer in catalog() for word in offer.lemmas}
+    if not category or category == "cheese":
+        roots["моцарелла"] = PRODUCT_NAMES["cheese"]
+    if not category:
+        roots["масло"] = PRODUCT_NAMES["oil" if unit in ("l", "ml") else "butter"]
+    known_words = {word for offer in catalog() for word in offer.search_name.split()}
 
     def correct(match: re.Match[str]) -> str:
         word = match[0]
-        if lemma(word) in known_words:
+        if word in known_words or word in roots:
             return word
         ranked = sorted(
-            ((token_similarity(word, root), label) for root, label in roots.items()),
+            (
+                (
+                    100 if root.startswith(word) else token_similarity(word, root),
+                    root,
+                    label,
+                )
+                for root, label in roots.items()
+            ),
             reverse=True,
         )
-        score, label = ranked[0]
+        score, root, label = ranked[0]
         if score < 78 or (len(ranked) > 1 and score - ranked[1][0] < 8):
             return word
-        if label.startswith("масло ") and re.search(r"сливоч|растительн", core):
-            return "масло"
+        remaining = core[: match.start()] + core[match.end() :]
+        extra_fields = attributes(label, category)
+        stated = attributes(remaining, category)
+        if extra_fields.keys() & stated.keys() or (
+            label.startswith("масло ") and re.search(r"сливоч|растительн", remaining)
+        ):
+            return root
         return label
 
-    return re.sub(r"\b[а-я]{4,}\b", correct, core)
+    return re.sub(r"\b[а-я]{3,}\b", correct, core)
 
 
 def parse_rules(normalized: str, hint: str = "") -> ParsedRequest:
@@ -343,12 +377,12 @@ def validate_extraction(text: str, item: Extraction) -> ParsedRequest:
             and attr.evidence.lower() in parsed.product_core
         ):
             parsed.hard_constraints[attr.name] = attr.value
-    if (
-        item.product_core.strip()
-        and category
-        and not category_of(parsed.product_core, parsed.unit)
-    ):
-        parsed.product_core = item.product_core
+    if category and not category_of(parsed.product_core, parsed.unit):
+        inferred_core = normalize_product_core(
+            normalize_for_llm(item.product_core), parsed.unit
+        )
+        if category_of(inferred_core, parsed.unit) == category:
+            parsed.product_core = inferred_core
     parsed.missing_attrs = [
         k for k in parsed.missing_attrs if k not in parsed.hard_constraints
     ]

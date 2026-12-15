@@ -77,6 +77,19 @@ class Offer(msgspec.Struct):
     search_name: str
     lemmas: list[str]
 
+    @property
+    def product_title(self) -> str:
+        title = normalize_for_llm(self.name)
+        title = re.sub(
+            r"\b(?:(?:в\s+)?(?:короб(?:ка)?|лоток|монолит|упаковка)\s+)?"
+            r"(?:\d+\s*[×xх]\s*)?\d+(?:\.\d+)?\s*(?:кг|г|л|мл|шт)\b\.?",
+            "",
+            title,
+        ).strip(" ,.")
+        title = re.sub(r"(?<=\d)\.(?=\d)", ",", title)
+        title = re.sub(r"\bс([0-3ов])\b", lambda match: match[0].upper(), title)
+        return title[:1].upper() + title[1:]
+
 
 def fuzzy_score(query: set[str], offer: Offer) -> float:
     words = set(offer.lemmas) | set(re.findall(r"\w+", offer.search_name))

@@ -61,7 +61,7 @@ def price(offer: Offer, required: Decimal, status: MatchStatus) -> Candidate | N
         status,
         offer.offer_id,
         offer.supplier_id,
-        offer.name,
+        offer.product_title,
         packs,
         quantity,
         offer.base_unit,
@@ -80,14 +80,15 @@ def evaluate(request: ParsedRequest, mode: Mode) -> tuple[MatchResult, list[Cand
             parsed, "no_match", unit, None, [], explain([], reason), reason, facets
         ), []
 
-    if (
+    minimum_pack = mode == "interactive" and parsed.quantity is None
+    if not minimum_pack and (
         not unit
         or parsed.quantity is None
         or not parsed.quantity.is_finite()
         or parsed.quantity <= 0
     ):
         return failure("invalid_quantity")
-    required = parsed.quantity * factor
+    required = None if parsed.quantity is None else parsed.quantity * factor
     offers = search(parsed, unit)
     constraints = parsed.hard_constraints
     if constraints.get("lactose_free") == "true":
@@ -110,11 +111,13 @@ def evaluate(request: ParsedRequest, mode: Mode) -> tuple[MatchResult, list[Cand
         for offer in offers:
             if not any(attrs.items() <= offer.attrs.items() for attrs in variants):
                 continue
-            if offer.base_unit != unit:
+            if unit and offer.base_unit != unit:
                 if reason == "no_match":
                     reason = "unit_mismatch"
                 continue
-            candidate = price(offer, required, status)
+            candidate = price(
+                offer, offer.pack_quantity if required is None else required, status
+            )
             if candidate is None:
                 reason = "insufficient_stock"
                 continue
@@ -122,7 +125,7 @@ def evaluate(request: ParsedRequest, mode: Mode) -> tuple[MatchResult, list[Cand
             valid.append(candidate)
         if not valid:
             continue
-        if mode == "interactive":
+        if mode == "interactive" and not minimum_pack:
             parsed.missing_attrs = []
             for field in FACETS.get(parsed.category_hint, ()):
                 if field in constraints:
@@ -151,7 +154,14 @@ def evaluate(request: ParsedRequest, mode: Mode) -> tuple[MatchResult, list[Cand
             }
         valid.sort(key=lambda c: (c.status == "analog", c.total_rub, c.offer_id))
         return MatchResult(
-            parsed, status, unit, valid[0], valid[1:3], explain(valid), None, facets
+            parsed,
+            status,
+            valid[0].unit,
+            valid[0],
+            valid[1:3],
+            explain(valid, minimum_pack=minimum_pack),
+            None,
+            facets,
         ), valid
     return failure(reason)
 

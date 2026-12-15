@@ -4,12 +4,14 @@ from typing import Literal
 
 import msgspec
 
+from .explanations import attribute_label
 from .search import Offer
 
 
 class Option(msgspec.Struct):
     value: str
     min_pack_price: Decimal
+    label: str = ""
 
 
 class Resolution(msgspec.Struct):
@@ -28,7 +30,10 @@ def resolve_attribute_from_catalog(
                 prices.get(value, offer.pack_price_rub), offer.pack_price_rub
             )
     options = sorted(
-        (Option(value, price) for value, price in prices.items()),
+        (
+            Option(value, price, attribute_label(attr_name, value))
+            for value, price in prices.items()
+        ),
         key=lambda x: (x.min_pack_price, x.value),
     )
     if not options:

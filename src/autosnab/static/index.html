@@ -11,10 +11,7 @@
   <nav class="navbar bg-white border-bottom">
     <div class="container app-width">
       <span class="navbar-brand fw-bold mb-0">AutoSnab</span>
-      <div class="d-flex gap-2">
-        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#dictionary">Словарь</button>
-        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#jsonModal">JSON</button>
-      </div>
+      <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#dictionary">Словарь</button>
     </div>
   </nav>
   <main class="container app-width">
@@ -22,10 +19,15 @@
     <section class="card mb-3">
       <div class="card-body">
         <h1 class="h4 mb-3"><label for="text">Что нужно на кухню?</label></h1>
-        <textarea id="text" class="form-control" rows="3" placeholder="Например, масло сливочное 750 г"></textarea>
-        <div id="suggestions" class="chip-strip d-flex gap-2 overflow-x-auto flex-nowrap"></div>
-        <div id="presets" class="chip-strip d-flex gap-2 overflow-x-auto flex-nowrap my-2" aria-label="Примеры заказов"></div>
-        <div class="form-check form-switch my-3">
+        <div id="productInput" class="position-relative">
+          <textarea id="text" class="form-control" rows="3" placeholder="Например, масло сливочное 750 г" aria-controls="suggestions" autocomplete="off"></textarea>
+          <div id="suggestions" class="list-group shadow-sm suggestions" aria-label="Подсказки из каталога" hidden></div>
+        </div>
+        <details class="my-3">
+          <summary class="text-secondary">Примеры заказов</summary>
+          <div id="presets" class="d-flex flex-wrap gap-2 mt-2"></div>
+        </details>
+        <div id="cartSwitch" class="form-check form-switch my-3" hidden>
           <input class="form-check-input" type="checkbox" id="cart">
           <label class="form-check-label" for="cart">Общая корзина с доставкой</label>
         </div>
@@ -44,29 +46,13 @@
     <div class="container app-width">
       <div class="summary-row">
         <strong class="summary-total">Итого: <span id="total">0 ₽</span></strong>
-        <span id="approval" class="badge text-bg-warning d-none" title="Требуется согласование">Согласование</span>
         <button id="export" class="btn btn-sm btn-outline-success ms-auto">Скачать CSV</button>
       </div>
       <div class="summary-row mt-1 small text-secondary">
         <span id="telemetry" class="summary-telemetry" role="status"></span>
-        <button class="btn btn-sm btn-link ms-auto" data-bs-toggle="modal" data-bs-target="#budgetModal">Порог</button>
       </div>
     </div>
   </footer>
-  <div class="modal fade" id="budgetModal" tabindex="-1" aria-labelledby="budgetTitle">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2 class="modal-title fs-5" id="budgetTitle">Порог согласования</h2>
-          <button class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
-        </div>
-        <div class="modal-body">
-          <label class="form-label" for="budget">Сумма в рублях</label>
-          <input id="budget" type="number" min="0" value="15000" inputmode="decimal" class="form-control">
-        </div>
-      </div>
-    </div>
-  </div>
   <div class="modal fade" id="dictionary" tabindex="-1" aria-labelledby="dictionaryTitle">
     <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
@@ -75,27 +61,19 @@
           <button class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
         </div>
         <div class="modal-body">
-          <div id="dictHash" class="small text-break text-secondary"></div>
-          <div id="rules"></div>
-          <h3 class="h6 mt-3">Свои сокращения</h3>
-          <div id="overrides"></div>
-          <form id="dictForm" class="d-flex flex-wrap gap-2 mt-2">
-            <input id="dictKey" class="form-control" placeholder="Сокращение" aria-label="Сокращение" required>
-            <input id="dictValue" class="form-control" placeholder="Значение" aria-label="Значение" required>
-            <button class="btn btn-success">Добавить</button>
+          <div id="dictError" class="alert alert-danger" role="alert" hidden></div>
+          <form id="dictForm" class="d-grid gap-2 mb-3">
+            <label for="dictKey">Сокращение</label>
+            <input id="dictKey" class="form-control" placeholder="Например, пшен." required>
+            <label for="dictValue">Расшифровка</label>
+            <input id="dictValue" class="form-control" placeholder="Например, пшеничная" required>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-success">Сохранить</button>
+              <button id="resetDictionary" class="btn btn-outline-secondary" type="button">Сбросить изменения</button>
+            </div>
           </form>
+          <div id="rules" class="list-group list-group-flush"></div>
         </div>
-      </div>
-    </div>
-  </div>
-  <div class="modal fade" id="jsonModal" tabindex="-1" aria-labelledby="jsonTitle">
-    <div class="modal-dialog modal-dialog-scrollable">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2 class="modal-title fs-5" id="jsonTitle">Ответ API</h2>
-          <button class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
-        </div>
-        <div class="modal-body"><pre id="json" class="small text-break"></pre></div>
       </div>
     </div>
   </div>

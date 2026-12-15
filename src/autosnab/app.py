@@ -22,6 +22,7 @@ from litestar.exceptions import HTTPException, NotFoundException, ValidationExce
 from litestar.params import Body
 
 from .core.cart_optimizer import CartResult, Tariff, optimize_cart
+from .core.explanations import UNITS_RU, attribute_label
 from .core.matcher import (
     CONVERSIONS,
     Candidate,
@@ -30,6 +31,8 @@ from .core.matcher import (
     recalculate_item,
 )
 from .core.nlu import (
+    DEFAULT_AMBIGUOUS,
+    DEFAULT_UNAMBIGUOUS,
     Abbreviations,
     ParsedRequest,
     Telemetry,
@@ -38,26 +41,8 @@ from .core.nlu import (
     parse_batch,
     parse_rules,
 )
-from .core.search import ROOT, catalog, dense_index, lexical_index
+from .core.search import Offer, catalog, dense_index, lexical_index
 
-DEFAULT_UNAMBIGUOUS = {
-    key: normalize_for_llm(key)
-    for key in (
-        "паст.",
-        "пшен.",
-        "кур.",
-        "раст.",
-        "охл.",
-        "зам.",
-        "подс.",
-        "раф.",
-        "нераф.",
-    )
-}
-DEFAULT_AMBIGUOUS = {
-    "слив.": "сливочное / сливки",
-    "мол.": "молочные / молоко",
-}
 STATIC_DIR = Path(__file__).with_name("static")
 JSON_NUMBERS = msgspec.json.Encoder(decimal_format="number")
 
@@ -66,6 +51,7 @@ class AutocompleteEntry(msgspec.Struct):
     offer_id: str
     name: str
     search_name: str
+    min_pack_price: Decimal
 
 
 class AbbreviationConfig(msgspec.Struct):
@@ -76,7 +62,8 @@ class AbbreviationConfig(msgspec.Struct):
 
 
 class AbbreviationUpdate(msgspec.Struct):
-    custom_overrides: dict[str, str]
+    custom_overrides: dict[str, str] = msgspec.field(default_factory=dict)
+    reset: bool = False
 
 
 class Health(msgspec.Struct):
@@ -88,7 +75,6 @@ class Health(msgspec.Struct):
 
 class MatchInput(msgspec.Struct):
     text: str
-    budget_limit: Decimal | None = Decimal(15000)
 
 
 class RecalculateInput(msgspec.Struct):
@@ -102,14 +88,13 @@ class UnitFix(msgspec.Struct):
 
 class InteractiveResult(MatchResult):
     quick_fix: UnitFix | None = None
+    attribute_labels: list[str] = msgspec.field(default_factory=list)
 
 
 class MatchOutput(msgspec.Struct):
     results: list[InteractiveResult]
     telemetry: Telemetry
     total_rub: Decimal
-    budget_limit: Decimal | None
-    needs_approval: bool
 
 
 class RecalculateOutput(InteractiveResult):
@@ -179,24 +164,29 @@ def abbreviations(overrides: dict[str, str]) -> AbbreviationConfig:
     return AbbreviationConfig(**config, dict_hash=dict_hash(config))
 
 
+def autocomplete_entries(offers: list[Offer]) -> list[AutocompleteEntry]:
+    entries: dict[str, AutocompleteEntry] = {}
+    for offer in offers:
+        if offer.stock_packs <= 0:
+            continue
+        name = offer.product_title
+        key = normalize_for_llm(name)
+        entry = entries.get(key)
+        if entry is None or offer.pack_price_rub < entry.min_pack_price:
+            entries[key] = AutocompleteEntry(
+                offer.offer_id, name, key, offer.pack_price_rub
+            )
+    return list(entries.values())
+
+
 @asynccontextmanager
 async def lifespan(app: Litestar) -> AsyncIterator[None]:
     offers = catalog()
     lexical_index()
     dense = dense_index()
-    index_path = ROOT / "data" / "autocomplete_index.json"
-    if index_path.is_file():
-        autocomplete = msgspec.json.decode(
-            index_path.read_bytes(), type=list[AutocompleteEntry]
-        )
-    else:
-        autocomplete = [
-            AutocompleteEntry(offer.offer_id, offer.name, offer.search_name)
-            for offer in offers
-        ]
     app.state.runtime = Runtime(
         len(offers),
-        autocomplete,
+        autocomplete_entries(offers),
         "onnx" if dense is not None else "lexical_only",
         abbreviations({}),
     )
@@ -219,7 +209,6 @@ def unit_fix(result: MatchResult) -> UnitFix | None:
         return None
     parsed = result.parsed_request
     preferred = {"g": "ml", "kg": "l", "ml": "g", "l": "kg"}.get(parsed.unit)
-    labels = {"kg": "кг", "g": "г", "l": "л", "ml": "мл", "pcs": "шт"}
     for unit in dict.fromkeys((preferred, "kg", "l", "pcs")):
         if unit is None or CONVERSIONS[unit][0] == result.unit:
             continue
@@ -230,30 +219,30 @@ def unit_fix(result: MatchResult) -> UnitFix | None:
             or recalculated.status == "needs_clarification"
         ):
             return UnitFix(
-                f"Пересчитать как {parsed.quantity} {labels[unit]}", corrected
+                f"Пересчитать как {parsed.quantity} {UNITS_RU[unit]}", corrected
             )
     return None
 
 
 def interactive_result(result: MatchResult) -> InteractiveResult:
     return InteractiveResult(
-        **msgspec.structs.asdict(result), quick_fix=unit_fix(result)
+        **msgspec.structs.asdict(result),
+        quick_fix=unit_fix(result),
+        attribute_labels=[
+            label
+            for field, value in result.parsed_request.hard_constraints.items()
+            if (label := attribute_label(field, value))
+        ],
     )
 
 
-async def match_lines(
-    lines: list[str], budget: Decimal | None, runtime: Runtime
-) -> MatchOutput:
-    if budget is not None and (not budget.is_finite() or budget < 0):
-        raise ValidationException("budget_limit must be finite and nonnegative")
+async def match_lines(lines: list[str], runtime: Runtime) -> MatchOutput:
     batch = await match_requests(lines, abbrev_config=runtime.abbreviation_config)
     results = [interactive_result(result) for result in batch.results]
     total = sum(
         (result.selected.total_rub for result in results if result.selected), Decimal(0)
     )
-    return MatchOutput(
-        results, batch.telemetry, total, budget, budget is not None and total > budget
-    )
+    return MatchOutput(results, batch.telemetry, total)
 
 
 @get("/api/health", sync_to_thread=False)
@@ -281,10 +270,10 @@ def get_abbreviations(state: State) -> AbbreviationConfig:
 def put_abbreviations(data: AbbreviationUpdate, state: State) -> AbbreviationConfig:
     overrides = {
         key.strip().lower().replace("ё", "е"): value.strip()
-        for key, value in data.custom_overrides.items()
+        for key, value in ({} if data.reset else data.custom_overrides).items()
     }
     if not all(key and value for key, value in overrides.items()):
-        raise ValidationException("Abbreviations and expansions must be nonempty")
+        raise ValidationException("Заполните сокращение и его расшифровку.")
     updated = abbreviations(overrides)
     state.runtime.abbreviations = updated
     return updated
@@ -292,7 +281,7 @@ def put_abbreviations(data: AbbreviationUpdate, state: State) -> AbbreviationCon
 
 @post("/api/match", status_code=200)
 async def match(data: MatchInput, state: State) -> MatchOutput:
-    return await match_lines(split_lines(data.text), data.budget_limit, state.runtime)
+    return await match_lines(split_lines(data.text), state.runtime)
 
 
 @post("/api/recalculate", status_code=200, sync_to_thread=False)
@@ -357,7 +346,7 @@ async def cart(data: CartInput, state: State) -> CartResult:
         for tariff in (data.tariffs or {}).values()
         for amount in (tariff.min_order_rub, tariff.delivery_rub)
     ):
-        raise ValidationException("Tariffs must be finite and nonnegative")
+        raise ValidationException("Укажите неотрицательные суммы для условий доставки.")
     return optimize_cart(requests, data.tariffs)
 
 
@@ -434,7 +423,7 @@ def xlsx_rows(content: bytes) -> list[str]:
         ValueError,
         OSError,
     ) as exc:
-        raise ValidationException("Invalid XLSX workbook") from exc
+        raise ValidationException("Не удалось прочитать файл XLSX.") from exc
 
 
 @post("/api/upload", status_code=200)
@@ -444,15 +433,17 @@ async def upload(
 ) -> UploadOutput:
     extension = Path(data.file.filename or "").suffix.casefold()
     if extension not in {".csv", ".xlsx"}:
-        raise HTTPException(status_code=415, detail="Upload a .csv or .xlsx file")
+        raise HTTPException(
+            status_code=415, detail="Загрузите файл в формате CSV или XLSX."
+        )
     content = await data.file.read()
     try:
         rows = csv_rows(content) if extension == ".csv" else xlsx_rows(content)
     except (UnicodeError, csv.Error) as exc:
-        raise ValidationException("Invalid CSV file") from exc
+        raise ValidationException("Не удалось прочитать файл CSV.") from exc
     if not rows:
-        raise ValidationException("The file contains no request rows")
-    matched = await match_lines(rows, Decimal(15000), state.runtime)
+        raise ValidationException("В файле нет строк с заказами.")
+    matched = await match_lines(rows, state.runtime)
     return UploadOutput(**msgspec.structs.asdict(matched), rows=rows)
 
 
