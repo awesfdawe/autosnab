@@ -21,7 +21,6 @@ from litestar.enums import RequestEncodingType
 from litestar.exceptions import HTTPException, NotFoundException, ValidationException
 from litestar.params import Body
 
-from .core.cart_optimizer import CartResult, Tariff, optimize_cart
 from .core.explanations import UNITS_RU, attribute_label
 from .core.matcher import (
     CONVERSIONS,
@@ -37,9 +36,7 @@ from .core.nlu import (
     ParsedRequest,
     Telemetry,
     dict_hash,
-    normalize_for_llm,
-    parse_batch,
-    parse_rules,
+    normalize_text,
 )
 from .core.search import Offer, catalog, dense_index, lexical_index
 
@@ -116,11 +113,6 @@ class BatchOutput(msgspec.Struct):
     total_rub: Decimal | None
 
 
-class CartInput(msgspec.Struct):
-    text: str
-    tariffs: dict[str, Tariff] | None = None
-
-
 class UploadedFile(msgspec.Struct):
     file: UploadFile
 
@@ -170,7 +162,7 @@ def autocomplete_entries(offers: list[Offer]) -> list[AutocompleteEntry]:
         if offer.stock_packs <= 0:
             continue
         name = offer.product_title
-        key = normalize_for_llm(name)
+        key = normalize_text(name)
         entry = entries.get(key)
         if entry is None or offer.pack_price_rub < entry.min_pack_price:
             entries[key] = AutocompleteEntry(
@@ -323,33 +315,6 @@ def batch_result(request_id: str, result: MatchResult) -> BatchOutput:
     )
 
 
-def cart_lines(text: str, config: Abbreviations) -> list[str]:
-    lines = []
-    for line in split_lines(text):
-        parts = re.split(r"\s+(?:и|\+)\s+", line, flags=re.IGNORECASE)
-        if len(parts) > 1 and all(
-            parse_rules(normalize_for_llm(part, config)).quantity is not None
-            for part in parts
-        ):
-            lines.extend(parts)
-        else:
-            lines.append(line)
-    return lines
-
-
-@post("/api/cart", status_code=200)
-async def cart(data: CartInput, state: State) -> CartResult:
-    config = state.runtime.abbreviation_config
-    requests, _ = await parse_batch(cart_lines(data.text, config), config)
-    if any(
-        not amount.is_finite() or amount < 0
-        for tariff in (data.tariffs or {}).values()
-        for amount in (tariff.min_order_rub, tariff.delivery_rub)
-    ):
-        raise ValidationException("Укажите неотрицательные суммы для условий доставки.")
-    return optimize_cart(requests, data.tariffs)
-
-
 def request_rows(rows: Iterable[Iterable[object]]) -> list[str]:
     lines: list[str] = []
     headers = {
@@ -493,7 +458,6 @@ app = Litestar(
         match,
         recalculate,
         batch,
-        cart,
         upload,
         export_csv,
         index,

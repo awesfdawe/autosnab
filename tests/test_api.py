@@ -10,8 +10,7 @@ from autosnab.app import app
 
 
 @pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    monkeypatch.setenv("LLM_API_KEY", "")
+def client() -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
 
@@ -73,8 +72,6 @@ def choose_facet(client: TestClient, result: dict, value: str) -> dict:
     response = client.post("/api/recalculate", json={"parsed_request": parsed})
     assert response.is_success
     recalculated = response.json()
-    assert recalculated["telemetry"]["tokens_used"] == 0
-    assert not recalculated["telemetry"]["used_llm"]
     return recalculated
 
 
@@ -122,18 +119,6 @@ def test_batch_preserves_request_ids(client: TestClient) -> None:
     assert rows[1]["status"] == "no_match"
 
 
-def test_cart_endpoint(client: TestClient) -> None:
-    response = client.post(
-        "/api/cart",
-        json={
-            "text": "12 л пастеризованного молока 3,2% и 45 куриных яиц С1",
-        },
-    )
-    assert response.is_success
-    assert response.json()["valid"]
-    assert Decimal(response.json()["total_rub"]) == Decimal(1980)
-
-
 def test_csv_export(client: TestClient) -> None:
     row = {
         "offer_id": "P023",
@@ -166,7 +151,6 @@ def test_missing_quantity_selects_one_pack(
 ) -> None:
     response = client.post("/api/match", json={"text": text})
     assert response.is_success
-    assert "needs_approval" not in response.json()
     result = response.json()["results"][0]
     assert result["status"] == "exact"
     assert result["parsed_request"]["product_core"] == core

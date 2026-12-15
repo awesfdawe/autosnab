@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id)
-const state = { index: [], results: [], cart: null, telemetry: null, sharedPreset: false, dictionary: null }
+const state = { index: [], results: [], telemetry: null, dictionary: null }
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const money = value => `${Number(value || 0).toLocaleString('ru-RU', {maximumFractionDigits: 2})} ₽`
 const request = async (url, options = {}) => {
@@ -28,27 +28,17 @@ const presets = [
   ['Молоко 1 л', 'Молоко 1 л'],
   ['Куриное филе', 'Филе куриной грудки охл. 25 кг, можно замороженное'],
   ['Масло 500 г', 'Сливочное масло 500 г'],
-  ['Общая корзина', '12 л пастеризованного молока 3,2% и 45 куриных яиц С1', true]
 ]
-presets.forEach(([label, value, cart = false]) => {
+presets.forEach(([label, value]) => {
   const button = document.createElement('button')
   button.className = 'btn btn-sm btn-outline-secondary rounded-pill'
   button.textContent = label
   button.onclick = () => {
     $('text').value = value
-    state.sharedPreset = cart
-    $('cart').checked = cart
-    updateCartSwitch()
     closeSuggestions()
   }
   $('presets').append(button)
 })
-
-function updateCartSwitch() {
-  const multiple = $('text').value.split('\n').filter(line => line.trim()).length > 1
-  $('cartSwitch').hidden = !multiple && !state.sharedPreset
-  if ($('cartSwitch').hidden) $('cart').checked = false
-}
 
 const normalize = text => text.toLowerCase().replaceAll('ё', 'е').replace(/(?<=\d),(?=\d)/g, '.').trim()
 const amountPattern = /(?<![\d.-])\d+(?:[.,]\d+)?\s*(?:кг|килограмм\p{L}*|кило|г|гр|грамм\p{L}*|мл|миллилитр\p{L}*|л|литр\p{L}*|шт|штук\p{L}*|дес|десятк\p{L}*|десяток|pcs|kg|ml|l|g)(?![\p{L}\d])/iu
@@ -98,8 +88,6 @@ function suggest() {
 }
 
 $('text').addEventListener('input', () => {
-  state.sharedPreset = false
-  updateCartSwitch()
   suggest()
 })
 $('text').addEventListener('click', suggest)
@@ -120,14 +108,13 @@ for (const eventName of ['pointerdown', 'focusin']) {
 }
 
 function updateSummary() {
-  const total = state.cart ? state.cart.total_rub : state.results.reduce(
+  const total = state.results.reduce(
     (sum, item) => sum + Number(item.selected?.total_rub || 0), 0
   )
   $('total').textContent = money(total)
   const t = state.telemetry
-  const source = t?.cache_hit ? 'из памяти' : t?.llm_error ? 'сбой распознавания, использованы правила'
-    : t?.used_llm ? 'автоматический разбор' : 'по правилам'
-  $('telemetry').textContent = t ? `${t.latency_ms} мс · ${source} · ${t.tokens_used} ток. · ${money(t.cost_rub)}` : ''
+  const source = t?.cache_hit ? 'кэш' : 'по правилам'
+  $('telemetry').textContent = t ? `${t.latency_ms} мс · ${source}` : ''
 }
 
 const units = {kg: 'кг', g: 'г', l: 'л', ml: 'мл', pcs: 'шт', des: 'дес'}
@@ -154,22 +141,7 @@ function candidate(c) {
 }
 function render() {
   $('results').replaceChildren()
-  if (state.cart) {
-    const cart = state.cart
-    const card = document.createElement('div')
-    card.className = `card ${cart.valid ? 'border-success' : 'border-danger'}`
-    const minimums = {S1: 600, S2: 600, S3: 1000, S4: 1000, S5: 0}
-    const suppliers = Object.entries(cart.subtotals).map(([id, amount]) =>
-      `<p><strong>Поставщик ${escapeHtml(id)}</strong> · товары ${money(amount)} · минимум ${money(minimums[id])} выполнен</p>`
-    ).join('')
-    const items = cart.items.map(item => `<div class="mb-2">${candidate(item)}</div>`).join('')
-    const content = cart.valid
-      ? `${suppliers}${items}<div>Доставка ${money(cart.delivery_rub)}</div>
-        <strong>Итого: ${money(cart.total_rub)}</strong>`
-      : `<p>${escapeHtml(cart.reason || 'Не удалось собрать полную корзину.')}</p>`
-    card.innerHTML = `<div class="card-body"><h2 class="h5">Общая корзина</h2>${content}</div>`
-    $('results').append(card)
-  } else state.results.forEach((result, index) => {
+  state.results.forEach((result, index) => {
     const card = document.createElement('div')
     const statuses = {
       exact: ['success', 'Точное совпадение'],
@@ -240,10 +212,8 @@ async function recalculate(index, parsed) {
 
 $('submit').onclick = () => run(async () => {
   const text = $('text').value
-  const cart = $('cart').checked
-  const data = await post(cart ? '/api/cart' : '/api/match', {text})
-  state.cart = cart ? data : null
-  state.results = cart ? [] : data.results
+  const data = await post('/api/match', {text})
+  state.results = data.results
   const lines = text.split('\n').filter(line => line.trim())
   state.results.forEach((result, index) => { result.original = lines[index] })
   state.telemetry = data.telemetry || null
@@ -258,10 +228,6 @@ $('upload').onchange = () => {
     form.append('file', file)
     const data = await request('/api/upload', {method: 'POST', body: form})
     $('text').value = data.rows.join('\n')
-    $('cart').checked = false
-    state.sharedPreset = false
-    updateCartSwitch()
-    state.cart = null
     state.results = data.results
     state.results.forEach((result, index) => { result.original = data.rows[index] })
     state.telemetry = data.telemetry
@@ -270,7 +236,7 @@ $('upload').onchange = () => {
 }
 
 $('export').onclick = () => run(async () => {
-  const items = state.cart ? state.cart.items : state.results.map(result => result.selected).filter(Boolean)
+  const items = state.results.map(result => result.selected).filter(Boolean)
   const fields = ['offer_id', 'supplier_id', 'name', 'packs', 'quantity', 'unit', 'total_rub']
   const rows = items.map(item => Object.fromEntries(fields.map(key => [key, item[key]])))
   const response = await fetch('/api/export/csv', {
@@ -371,4 +337,3 @@ request('/api/autocomplete').then(data => {
   })
   if (document.activeElement === $('text')) suggest()
 }).catch(fail)
-updateCartSwitch()

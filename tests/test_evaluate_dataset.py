@@ -4,16 +4,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 
 
-def test_open_dataset_scores_60(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "")
+def test_open_dataset_scores_60(tmp_path: Path) -> None:
     submission_path = tmp_path / "submission.json"
     subprocess.run(
         [

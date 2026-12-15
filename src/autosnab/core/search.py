@@ -16,7 +16,7 @@ from fastembed import TextEmbedding
 from fastembed.common.model_description import ModelSource, PoolingType
 from numpy.typing import NDArray
 
-from .nlu import DEFAULTS, ParsedRequest, attributes, category_of, normalize_for_llm
+from .nlu import DEFAULTS, ParsedRequest, attributes, category_of, normalize_text
 
 try:
     fuzz = import_module("rapidfuzz.fuzz")
@@ -85,7 +85,7 @@ class Offer(msgspec.Struct):
 
     @property
     def product_title(self) -> str:
-        title = normalize_for_llm(self.name)
+        title = normalize_text(self.name)
         title = re.sub(
             r"\b(?:(?:в\s+)?(?:короб(?:ка)?|лоток|монолит|упаковка)\s+)?"
             r"(?:\d+\s*[×xх]\s*)?\d+(?:\.\d+)?\s*(?:кг|г|л|мл|шт)\b\.?",
@@ -137,7 +137,7 @@ def catalog() -> list[Offer]:
     )
     offers = []
     for row in rows:
-        name = normalize_for_llm(row["name"])
+        name = normalize_text(row["name"])
         name = re.sub(
             r"(?:\d+\s*[×xх]\s*)?\d+(?:\.\d+)?\s*(?:кг|г|л|мл|шт)\b", "", name
         ).strip(" ,.")
@@ -185,7 +185,9 @@ def bm25(query: set[str], doc: list[str]) -> float:
 
 
 def embedding_model(*, local_files_only: bool) -> TextEmbedding:
-    if EMBEDDING_MODEL not in {entry["model"] for entry in TextEmbedding.list_supported_models()}:
+    if EMBEDDING_MODEL not in {
+        entry["model"] for entry in TextEmbedding.list_supported_models()
+    }:
         TextEmbedding.add_custom_model(
             model=EMBEDDING_MODEL,
             pooling=PoolingType.MEAN,
