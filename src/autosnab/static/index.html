@@ -3,23 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>АвтоСнаб — ИИ-подбор по каталогу</title>
+  <title>АвтоСнаб - ИИ-подбор по каталогу</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="brand">
-        <span class="brand-name">АвтоСнаб</span>
-        <span class="brand-sep">/</span>
-        <span class="brand-sub">подбор позиций по прайсу поставщиков</span>
-      </div>
-      <div class="topbar-actions">
-        <span id="catalog-summary" class="meta-pill">Загрузка каталога…</span>
-        <button id="open-trace-top" type="button" class="btn-ghost" disabled>
-          Ход поиска
-        </button>
-      </div>
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <span class="brand-name">АвтоСнаб</span>
+      <span id="catalog-summary" class="brand-meta">Каталог</span>
     </div>
   </header>
 
@@ -40,15 +31,6 @@
           Подобрать
         </button>
       </form>
-
-      <div class="examples-row" aria-label="Примеры запросов">
-        <span class="examples-label">Примеры:</span>
-        <button type="button" class="chip-btn" data-query="12 л молока 3.2 пастеризованного">12 л молока 3.2 пастеризованного</button>
-        <button type="button" class="chip-btn" data-query="Масло сливочное 82,5%, 750 г">Масло сливочное 82,5%, 750 г</button>
-        <button type="button" class="chip-btn" data-query="Филе куриной грудки охлажденное 25 кг, можно замороженное">Филе грудки охл. 25 кг, можно замороженное</button>
-        <button type="button" class="chip-btn" data-query="Молоко коровье безлактозное 3,2%, 2 л">Молоко безлактозное 3,2%, 2 л</button>
-        <button type="button" class="chip-btn" data-query="Филе грудки куриное охлажденное, 50 кг">Филе грудки охл., 50 кг</button>
-      </div>
 
       <div id="search-error" class="alert-error" hidden></div>
 

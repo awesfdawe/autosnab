@@ -62,66 +62,33 @@ body {
   padding: 0 24px;
 }
 
-.topbar {
+.site-header {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  z-index: 20;
 }
 
-.topbar-inner {
+.site-header-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 58px;
-}
-
-.brand {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
+  gap: 12px;
+  min-height: 52px;
 }
 
 .brand-name {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
-.brand-sep {
-  color: var(--border-strong);
-}
-
-.brand-sub {
+.brand-meta {
   font-size: 13px;
   color: var(--ink-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.meta-pill {
-  font-size: 12px;
-  color: var(--ink-muted);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  padding: 5px 10px;
-  border-radius: 999px;
   font-variant-numeric: tabular-nums;
 }
 
 .main-content {
-  padding-top: 28px;
+  padding-top: 24px;
   padding-bottom: 56px;
 }
 
@@ -229,35 +196,6 @@ body {
 .btn-icon:hover {
   color: var(--ink);
   border-color: var(--ink);
-}
-
-.examples-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.examples-label {
-  font-size: 12px;
-  color: var(--ink-muted);
-}
-
-.chip-btn {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--ink-muted);
-  font-family: inherit;
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-
-.chip-btn:hover {
-  border-color: var(--ink);
-  color: var(--ink);
 }
 
 .alert-error {
@@ -888,11 +826,6 @@ body {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .brand-sub,
-  .brand-sep {
-    display: none;
-  }
-
   .catalog-controls {
     width: 100%;
   }
@@ -909,13 +842,12 @@ body {
     padding: 0 16px;
   }
 
-  .topbar-inner {
-    min-height: 52px;
-    gap: 10px;
+  .site-header-inner {
+    min-height: 46px;
   }
 
-  .meta-pill {
-    display: none;
+  .brand-meta {
+    font-size: 12px;
   }
 
   .main-content {
@@ -936,22 +868,6 @@ body {
   .btn-primary {
     width: 100%;
     min-height: 42px;
-  }
-
-  .examples-row {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    scrollbar-width: none;
-  }
-
-  .examples-row::-webkit-scrollbar {
-    display: none;
-  }
-
-  .examples-label,
-  .chip-btn {
-    flex-shrink: 0;
   }
 
   .result-panel {

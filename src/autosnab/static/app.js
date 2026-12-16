@@ -46,7 +46,6 @@ const els = {
   searchSubmit: document.getElementById("search-submit"),
   searchError: document.getElementById("search-error"),
   resultPanel: document.getElementById("result-panel"),
-  openTraceTop: document.getElementById("open-trace-top"),
   traceBackdrop: document.getElementById("trace-backdrop"),
   traceDrawer: document.getElementById("trace-drawer"),
   traceSubtitle: document.getElementById("trace-subtitle"),
@@ -98,7 +97,9 @@ function renderCatalogControls() {
     suppliers.add(offer.supplier_id);
   }
 
-  els.catalogSummary.textContent = `${state.offers.length} позиций · ${suppliers.size} поставщиков`;
+  if (els.catalogSummary) {
+    els.catalogSummary.textContent = `${state.offers.length} позиций · ${suppliers.size} поставщиков`;
+  }
 
   const currentSupplier = els.supplierFilter.value;
   els.supplierFilter.innerHTML = `<option value="">Все поставщики</option>`;
@@ -208,13 +209,11 @@ function renderResultPanel() {
   const res = state.lastSearch;
   if (!res) {
     els.resultPanel.hidden = true;
-    els.openTraceTop.disabled = true;
     els.onlyCandidatesWrap.hidden = true;
     return;
   }
 
   els.resultPanel.hidden = false;
-  els.openTraceTop.disabled = !res.trace;
   const hasCandidates = Boolean(res.trace && res.trace.candidates.length > 0);
   els.onlyCandidatesWrap.hidden = !hasCandidates;
   if (!hasCandidates && state.onlyLastCandidates) {
@@ -222,11 +221,10 @@ function renderResultPanel() {
     els.onlyCandidatesToggle.checked = false;
   }
 
-  if (res.trace && res.trace.timings_ms) {
-    els.openTraceTop.textContent = `Ход поиска · ${res.trace.timings_ms.total} мс`;
-  } else {
-    els.openTraceTop.textContent = "Ход поиска";
-  }
+  const traceLabel =
+    res.trace && res.trace.timings_ms
+      ? `Как прошёл поиск · ${res.trace.timings_ms.total} мс`
+      : "Как прошёл поиск";
 
   const need = res.parsed_need;
   const chips = [
@@ -326,7 +324,7 @@ function renderResultPanel() {
     <div class="result-header">
       <div class="result-badges">${chips.join("")}</div>
       <div class="result-actions">
-        <button id="open-trace-inline" type="button" class="btn-ghost">Как прошёл поиск</button>
+        <button id="open-trace-inline" type="button" class="btn-ghost">${escapeHtml(traceLabel)}</button>
         <button id="clear-result" type="button" class="btn-icon" aria-label="Скрыть результат">×</button>
       </div>
     </div>
@@ -521,14 +519,6 @@ els.searchForm.addEventListener("submit", (event) => {
   runSearch(els.queryInput.value);
 });
 
-document.querySelectorAll(".chip-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const query = btn.dataset.query || "";
-    els.queryInput.value = query;
-    runSearch(query);
-  });
-});
-
 els.categoryTabs.addEventListener("click", (event) => {
   const button = event.target.closest(".cat-tab");
   if (!button) {
@@ -554,7 +544,6 @@ els.onlyCandidatesToggle.addEventListener("change", () => {
   renderCatalogGrid();
 });
 
-els.openTraceTop.addEventListener("click", openTraceDrawer);
 els.closeTrace.addEventListener("click", closeTraceDrawer);
 els.traceBackdrop.addEventListener("click", closeTraceDrawer);
 document.addEventListener("keydown", (event) => {

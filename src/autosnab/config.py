@@ -44,6 +44,6 @@ def load_settings() -> Settings:
         llm_api_mode=api_mode,
         llm_timeout_s=float(os.getenv("LLM_TIMEOUT_S", "30.0")),
         fuzzy_limit=int(os.getenv("AUTOSNAB_FUZZY_LIMIT", "15")),
-        fuzzy_score_cutoff=float(os.getenv("AUTOSNAB_FUZZY_SCORE_CUTOFF", "40.0")),
+        fuzzy_score_cutoff=float(os.getenv("AUTOSNAB_FUZZY_SCORE_CUTOFF", "60.0")),
         max_batch_concurrency=int(os.getenv("AUTOSNAB_MAX_BATCH_CONCURRENCY", "5")),
     )
