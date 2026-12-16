@@ -1,0 +1,218 @@
+[
+  {
+    "request_id": "D001",
+    "status": "exact",
+    "offer_id": "P011",
+    "packs": 5,
+    "quantity": 5.0,
+    "unit": "l",
+    "total_rub": 475
+  },
+  {
+    "request_id": "D002",
+    "status": "exact",
+    "offer_id": "P012",
+    "packs": 2,
+    "quantity": 12.0,
+    "unit": "l",
+    "total_rub": 1056
+  },
+  {
+    "request_id": "D003",
+    "status": "exact",
+    "offer_id": "P022",
+    "packs": 1,
+    "quantity": 1.0,
+    "unit": "kg",
+    "total_rub": 920
+  },
+  {
+    "request_id": "D004",
+    "status": "exact",
+    "offer_id": "P022",
+    "packs": 3,
+    "quantity": 3.0,
+    "unit": "kg",
+    "total_rub": 2760
+  },
+  {
+    "request_id": "D005",
+    "status": "exact",
+    "offer_id": "P032",
+    "packs": 1,
+    "quantity": 10.0,
+    "unit": "kg",
+    "total_rub": 590
+  },
+  {
+    "request_id": "D006",
+    "status": "exact",
+    "offer_id": "P033",
+    "packs": 1,
+    "quantity": 25.0,
+    "unit": "kg",
+    "total_rub": 1350
+  },
+  {
+    "request_id": "D007",
+    "status": "exact",
+    "offer_id": "P041",
+    "packs": 5,
+    "quantity": 50.0,
+    "unit": "pcs",
+    "total_rub": 550
+  },
+  {
+    "request_id": "D008",
+    "status": "exact",
+    "offer_id": "P043",
+    "packs": 1,
+    "quantity": 90.0,
+    "unit": "pcs",
+    "total_rub": 840
+  },
+  {
+    "request_id": "D009",
+    "status": "exact",
+    "offer_id": "P051",
+    "packs": 4,
+    "quantity": 4.0,
+    "unit": "kg",
+    "total_rub": 700
+  },
+  {
+    "request_id": "D010",
+    "status": "analog",
+    "offer_id": "P053",
+    "packs": 7,
+    "quantity": 35.0,
+    "unit": "kg",
+    "total_rub": 4830
+  },
+  {
+    "request_id": "D011",
+    "status": "exact",
+    "offer_id": "P061",
+    "packs": 3,
+    "quantity": 6.0,
+    "unit": "kg",
+    "total_rub": 2280
+  },
+  {
+    "request_id": "D012",
+    "status": "analog",
+    "offer_id": "P063",
+    "packs": 5,
+    "quantity": 25.0,
+    "unit": "kg",
+    "total_rub": 7500
+  },
+  {
+    "request_id": "D013",
+    "status": "exact",
+    "offer_id": "P073",
+    "packs": 3,
+    "quantity": 1.5,
+    "unit": "l",
+    "total_rub": 720
+  },
+  {
+    "request_id": "D014",
+    "status": "exact",
+    "offer_id": "P071",
+    "packs": 7,
+    "quantity": 7.0,
+    "unit": "l",
+    "total_rub": 3150
+  },
+  {
+    "request_id": "D015",
+    "status": "exact",
+    "offer_id": "P082",
+    "packs": 2,
+    "quantity": 4.0,
+    "unit": "kg",
+    "total_rub": 2560
+  },
+  {
+    "request_id": "D016",
+    "status": "no_match",
+    "offer_id": null,
+    "packs": null,
+    "quantity": null,
+    "unit": "kg",
+    "total_rub": null
+  },
+  {
+    "request_id": "D017",
+    "status": "exact",
+    "offer_id": "P091",
+    "packs": 12,
+    "quantity": 12.0,
+    "unit": "l",
+    "total_rub": 1560
+  },
+  {
+    "request_id": "D018",
+    "status": "exact",
+    "offer_id": "P091",
+    "packs": 1,
+    "quantity": 1.0,
+    "unit": "l",
+    "total_rub": 130
+  },
+  {
+    "request_id": "D019",
+    "status": "exact",
+    "offer_id": "P101",
+    "packs": 6,
+    "quantity": 6.0,
+    "unit": "kg",
+    "total_rub": 708
+  },
+  {
+    "request_id": "D020",
+    "status": "exact",
+    "offer_id": "P101",
+    "packs": 3,
+    "quantity": 3.0,
+    "unit": "kg",
+    "total_rub": 354
+  },
+  {
+    "request_id": "D021",
+    "status": "no_match",
+    "offer_id": null,
+    "packs": null,
+    "quantity": null,
+    "unit": "l",
+    "total_rub": null
+  },
+  {
+    "request_id": "D022",
+    "status": "no_match",
+    "offer_id": null,
+    "packs": null,
+    "quantity": null,
+    "unit": "kg",
+    "total_rub": null
+  },
+  {
+    "request_id": "D023",
+    "status": "no_match",
+    "offer_id": null,
+    "packs": null,
+    "quantity": null,
+    "unit": "l",
+    "total_rub": null
+  },
+  {
+    "request_id": "D024",
+    "status": "exact",
+    "offer_id": "P041",
+    "packs": 1,
+    "quantity": 10.0,
+    "unit": "pcs",
+    "total_rub": 110
+  }
+]

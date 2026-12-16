@@ -8,6 +8,8 @@ from litestar.testing import TestClient
 
 from autosnab.app import create_app
 from autosnab.catalog import CatalogIndex, normalize_text, strip_pack_info
+from autosnab.check import evaluate_submission
+from autosnab.check import main as check_main
 from autosnab.config import load_settings
 from autosnab.llm import OpenAILLMClient
 from autosnab.models import (
@@ -447,3 +449,77 @@ def test_openai_client_switches_between_responses_and_chat_completions(
     assert len(chat_calls) == 1
     assert len(responses_calls) == 1
     assert responses_calls[0]["text"]["format"]["type"] == "json_schema"
+
+
+def test_check_cli_compares_against_expected(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    examples_file = tmp_path / "examples.json"
+    examples_file.write_text(
+        '[{"request_id":"D002","text":"12 л молока 3.2 пастеризованного"}]',
+        encoding="utf-8",
+    )
+    expected_file = tmp_path / "example_answers.json"
+    expected_file.write_text(
+        '[{"request_id":"D002","status":"exact","offer_id":"P012","packs":2,"quantity":12.0,"unit":"l","total_rub":1056}]',
+        encoding="utf-8",
+    )
+    catalog = CatalogIndex.from_json_file(CATALOG_PATH)
+    fake_llm = FakeLLMClient(
+        {
+            "12 л молока 3.2 пастеризованного": ParsedQuery(
+                product_name="молоко пастеризованное 3.2%",
+                search_variants=["молоко пастеризованное 3.2%"],
+                quantity=12.0,
+                unit="l",
+                required_attributes=["3.2%", "пастеризованное"],
+                allowed_substitutions=[],
+            )
+        },
+        {
+            "12 л молока 3.2 пастеризованного": JudgeResponse(
+                decisions=[
+                    CandidateJudgment(offer_id="P012", tier="exact", reason="ok")
+                ]
+            )
+        },
+    )
+    monkeypatch.setattr(
+        "autosnab.check._build_default_service",
+        lambda: ProcurementService(catalog=catalog, llm=fake_llm),
+    )
+
+    exit_code = check_main(
+        ["--input", str(examples_file), "--expected", str(expected_file)]
+    )
+    assert exit_code == 0
+    captured = capsys.readouterr().out
+    assert "[OK  ] D002" in captured
+    assert "automated_score_out_of_60=60.0" in captured
+
+    wrong = [
+        {
+            "request_id": "D002",
+            "status": "exact",
+            "offer_id": "P012",
+            "packs": 3,
+            "quantity": 18,
+            "unit": "l",
+            "total_rub": 1584,
+        }
+    ]
+    expected_data = [
+        {
+            "request_id": "D002",
+            "status": "exact",
+            "offer_id": "P012",
+            "packs": 2,
+            "quantity": 12.0,
+            "unit": "l",
+            "total_rub": 1056,
+        }
+    ]
+    partial = evaluate_submission(expected_data, wrong)
+    assert partial["automated_score_out_of_60"] == 35.0
