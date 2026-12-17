@@ -57,6 +57,23 @@ uv run autosnab-check
 - `POST /export/csv` — выгрузка готовой закупки в CSV (`offer_id`, `packs`, ...)
 - `POST /evaluate` — пакетная обработка массива `[{"request_id": "...", "text": "..."}]`
 
+## Сборка фронтенда для Space
+
+```bash
+uv run autosnab-space-build
+```
+
+Скрипт создаёт каталог `dist/space/` и архив `dist/autosnab-space.zip` со структурой:
+
+```
+index.html
+_redirects
+static/styles.css
+static/app.js
+```
+
+Архив готов для загрузки в Space. На Space фронтенд обращается к бэкенду через `/__space/backend/`, локально — к корню сервера.
+
 ## Разработка и проверки
 
 ```bash

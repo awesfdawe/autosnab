@@ -1,3 +1,14 @@
+const API_BASE =
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1" ||
+  window.location.hostname === "::1"
+    ? ""
+    : "/__space/backend";
+
+function apiUrl(path) {
+  return `${API_BASE}${path}`;
+}
+
 const UNIT_LABELS = {
   l: "л",
   kg: "кг",
@@ -800,8 +811,8 @@ function switchMode(mode) {
 
 async function loadInitialData() {
   const [catalogResp, tariffsResp] = await Promise.all([
-    fetch("/catalog"),
-    fetch("/tariffs"),
+    fetch(apiUrl("/catalog")),
+    fetch(apiUrl("/tariffs")),
   ]);
   if (!catalogResp.ok) {
     throw new Error(`Ошибка загрузки каталога: ${catalogResp.status}`);
@@ -826,7 +837,7 @@ async function runSearch(query, previousNeed = null) {
   els.searchSubmit.textContent = "Подбор…";
 
   try {
-    const resp = await fetch("/search", {
+    const resp = await fetch(apiUrl("/search"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -869,7 +880,7 @@ async function runBasket(query) {
   els.basketSubmit.textContent = "Расчёт…";
 
   try {
-    const resp = await fetch("/basket", {
+    const resp = await fetch(apiUrl("/basket"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query: trimmed }),
@@ -898,7 +909,7 @@ async function handleImportFile(file) {
   formData.append("data", file);
 
   try {
-    const resp = await fetch("/import/parse", {
+    const resp = await fetch(apiUrl("/import/parse"), {
       method: "POST",
       body: formData,
     });
@@ -926,7 +937,7 @@ async function handleImportText() {
   els.importParseBtn.disabled = true;
 
   try {
-    const resp = await fetch("/import/parse-text", {
+    const resp = await fetch(apiUrl("/import/parse-text"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
@@ -967,7 +978,7 @@ async function runImportedBasket() {
   els.importError.hidden = true;
 
   try {
-    const resp = await fetch("/basket", {
+    const resp = await fetch(apiUrl("/basket"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ items: validQueries }),
@@ -1006,7 +1017,7 @@ async function exportBasketCsv(basketData) {
   if (!lines.length) {
     return;
   }
-  const resp = await fetch("/export/csv", {
+  const resp = await fetch(apiUrl("/export/csv"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ lines }),

@@ -18,6 +18,7 @@ dependencies = [
 [project.scripts]
 autosnab = "autosnab:main"
 autosnab-check = "autosnab.check:main"
+autosnab-space-build = "autosnab.space_build:main"
 
 [build-system]
 requires = ["uv_build>=0.13.14,<0.14.0"]
