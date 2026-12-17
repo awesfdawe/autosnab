@@ -1,23 +1,36 @@
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from litestar import Litestar, MediaType, get, post
+from litestar import Litestar, MediaType, Response, get, post
 from litestar.config.cors import CORSConfig
-from litestar.datastructures import State
+from litestar.datastructures import State, UploadFile
+from litestar.enums import RequestEncodingType
 from litestar.exceptions import ValidationException
-from litestar.params import JSONBody
+from litestar.params import Body, JSONBody
 from litestar.response import File
 from litestar.static_files import create_static_files_router
 
+from autosnab.basket import DEFAULT_SUPPLIER_TARIFFS
 from autosnab.catalog import CatalogIndex
 from autosnab.config import load_settings
+from autosnab.importer import (
+    build_export_csv,
+    parse_tabular_text,
+    parse_uploaded_file,
+)
 from autosnab.llm import OpenAILLMClient
 from autosnab.models import (
+    BasketRequest,
+    BasketResponse,
     BatchRequestItem,
     BatchResultItem,
     CatalogOffer,
+    ExportRequest,
+    ImportParseResponse,
+    ImportTextRequest,
     SearchRequest,
     SearchResponse,
+    SupplierTariff,
 )
 from autosnab.service import ProcurementService
 
@@ -48,13 +61,68 @@ async def list_catalog(state: State) -> list[CatalogOffer]:
     return service.catalog.offers
 
 
+@get("/tariffs")
+async def list_tariffs() -> list[SupplierTariff]:
+    return list(DEFAULT_SUPPLIER_TARIFFS)
+
+
 @post("/search")
 async def search_offer(data: JSONBody[SearchRequest], state: State) -> SearchResponse:
     query = data.query.strip()
     if not query:
         raise ValidationException("Поисковый запрос не может быть пустым.")
     service: ProcurementService = state.service
-    return await service.process_query(query)
+    return await service.process_query(query, previous_need=data.previous_need)
+
+
+@post("/basket")
+async def optimize_basket_order(
+    data: JSONBody[BasketRequest],
+    state: State,
+) -> BasketResponse:
+    has_query = bool(data.query and data.query.strip())
+    has_items = bool(data.items and any(item.strip() for item in data.items))
+    if not has_query and not has_items:
+        raise ValidationException("Укажите текст заявки или список позиций.")
+    service: ProcurementService = state.service
+    return await service.process_basket(
+        query=data.query,
+        items=data.items,
+        tariffs=data.tariffs,
+    )
+
+
+@post("/import/parse")
+async def import_parse_file(
+    data: Annotated[UploadFile, Body(media_type=RequestEncodingType.MULTI_PART)],
+) -> ImportParseResponse:
+    content = await data.read()
+    filename = data.filename or "upload.csv"
+    try:
+        return parse_uploaded_file(filename, content)
+    except Exception as exc:
+        raise ValidationException(f"Не удалось разобрать файл: {exc}") from exc
+
+
+@post("/import/parse-text")
+async def import_parse_text(
+    data: JSONBody[ImportTextRequest],
+) -> ImportParseResponse:
+    if not data.text.strip():
+        raise ValidationException("Вставьте табличный текст для разбора.")
+    return parse_tabular_text(data.text)
+
+
+@post("/export/csv")
+async def export_csv(data: JSONBody[ExportRequest]) -> Response[bytes]:
+    if not data.lines:
+        raise ValidationException("Нет позиций для экспорта.")
+    payload = build_export_csv(data.lines)
+    return Response(
+        content=payload,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="autosnab_order.csv"'},
+    )
 
 
 @post("/evaluate")
@@ -102,7 +170,12 @@ def create_app(service: ProcurementService | None = None) -> Litestar:
             static_router,
             health_check,
             list_catalog,
+            list_tariffs,
             search_offer,
+            optimize_basket_order,
+            import_parse_file,
+            import_parse_text,
+            export_csv,
             evaluate_batch,
         ],
         cors_config=CORSConfig(allow_origins=["*"]),

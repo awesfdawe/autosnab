@@ -29,6 +29,7 @@ class ParsedQuery(msgspec.Struct, frozen=True):
     required_attributes: list[str]
     allowed_substitutions: list[str]
     unit_error: str | None = None
+    pack_count: int | None = None
 
 
 class CandidateJudgment(msgspec.Struct, frozen=True):
@@ -52,6 +53,16 @@ class OfferEvaluation(msgspec.Struct, frozen=True):
     reason: str
 
 
+class ClarificationOption(msgspec.Struct, frozen=True):
+    label: str
+    pack_quantity: Number
+    unit: BaseUnit
+    follow_up_query: str
+    offer_id: str
+    offer_name: str
+    pack_price_rub: Number
+
+
 class SearchCandidateTrace(msgspec.Struct, frozen=True):
     offer: CatalogOffer
     fuzzy_score: float
@@ -73,6 +84,7 @@ class SearchTrace(msgspec.Struct, frozen=True):
 
 class SearchRequest(msgspec.Struct, frozen=True):
     query: str
+    previous_need: ParsedQuery | None = None
 
 
 class SearchResponse(msgspec.Struct, frozen=True):
@@ -83,6 +95,12 @@ class SearchResponse(msgspec.Struct, frozen=True):
     alternatives: list[OfferEvaluation]
     explanation: str
     trace: SearchTrace | None = None
+    comparison_note: str | None = None
+    needs_clarification: bool = False
+    clarification_question: str | None = None
+    clarification_options: list[ClarificationOption] = msgspec.field(
+        default_factory=list
+    )
 
 
 class BatchRequestItem(msgspec.Struct, frozen=True):
@@ -98,3 +116,87 @@ class BatchResultItem(msgspec.Struct, frozen=True):
     quantity: Number | None
     unit: BaseUnit | None
     total_rub: Number | None
+
+
+class SupplierTariff(msgspec.Struct, frozen=True):
+    supplier_id: str
+    min_order_rub: Number
+    delivery_rub: Number
+
+
+class BasketItemSplit(msgspec.Struct, frozen=True):
+    items: list[str]
+
+
+class BasketRequest(msgspec.Struct, frozen=True):
+    query: str | None = None
+    items: list[str] | None = None
+    tariffs: list[SupplierTariff] | None = None
+
+
+class BasketLineResult(msgspec.Struct, frozen=True):
+    item_query: str
+    status: MatchStatus
+    parsed_need: ParsedQuery
+    selected: OfferEvaluation | None
+    candidates_count: int
+    error: str | None = None
+
+
+class SupplierOrder(msgspec.Struct, frozen=True):
+    supplier_id: str
+    items: list[BasketLineResult]
+    goods_rub: Number
+    min_order_rub: Number
+    delivery_rub: Number
+    subtotal_rub: Number
+
+
+class BasketResponse(msgspec.Struct, frozen=True):
+    status: Literal["ok", "no_valid_basket"]
+    items: list[BasketLineResult]
+    supplier_orders: list[SupplierOrder]
+    goods_total_rub: Number | None
+    delivery_total_rub: Number | None
+    grand_total_rub: Number | None
+    explanation: str
+    tariffs_used: list[SupplierTariff]
+
+
+class ImportedRow(msgspec.Struct, frozen=True):
+    row_number: int
+    raw_text: str
+    product_text: str
+    quantity_raw: str
+    unit_raw: str
+    normalized_quantity: Number | None
+    normalized_unit: BaseUnit | None
+    query_text: str
+    issues: list[str]
+    is_valid: bool
+
+
+class ImportParseResponse(msgspec.Struct, frozen=True):
+    source_name: str
+    total_rows: int
+    valid_rows: int
+    invalid_rows: int
+    rows: list[ImportedRow]
+
+
+class ImportTextRequest(msgspec.Struct, frozen=True):
+    text: str
+
+
+class ExportLine(msgspec.Struct, frozen=True):
+    offer_id: str
+    packs: int
+    supplier_id: str | None = None
+    name: str | None = None
+    quantity: Number | None = None
+    unit: BaseUnit | None = None
+    total_rub: Number | None = None
+
+
+class ExportRequest(msgspec.Struct, frozen=True):
+    lines: list[ExportLine]

@@ -1,20 +1,24 @@
 import asyncio
+import io
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from litestar.testing import TestClient
+from openpyxl import Workbook
 
 from autosnab.app import create_app
 from autosnab.catalog import CatalogIndex, normalize_text, strip_pack_info
 from autosnab.check import evaluate_submission
 from autosnab.check import main as check_main
 from autosnab.config import load_settings
+from autosnab.importer import build_export_csv, parse_tabular_text, parse_uploaded_file
 from autosnab.llm import OpenAILLMClient
 from autosnab.models import (
     CandidateJudgment,
     CatalogOffer,
+    ExportLine,
     JudgeResponse,
     ParsedQuery,
 )
@@ -29,12 +33,26 @@ class FakeLLMClient:
         self,
         parsed_by_text: dict[str, ParsedQuery],
         judgments_by_text: dict[str, JudgeResponse],
+        refined_by_text: dict[str, ParsedQuery] | None = None,
+        splits_by_text: dict[str, list[str]] | None = None,
     ) -> None:
         self._parsed_by_text = parsed_by_text
         self._judgments_by_text = judgments_by_text
+        self._refined_by_text = refined_by_text or {}
+        self._splits_by_text = splits_by_text or {}
 
     async def parse_query(self, text: str) -> ParsedQuery:
         return self._parsed_by_text[text]
+
+    async def refine_query(
+        self,
+        previous_need: ParsedQuery,
+        follow_up: str,
+    ) -> ParsedQuery:
+        return self._refined_by_text[follow_up]
+
+    async def split_basket_items(self, text: str) -> list[str]:
+        return self._splits_by_text[text]
 
     async def judge_candidates(
         self,
@@ -523,3 +541,235 @@ def test_check_cli_compares_against_expected(
     ]
     partial = evaluate_submission(expected_data, wrong)
     assert partial["automated_score_out_of_60"] == 35.0
+
+
+def test_bonus1_dialogue_and_bonus2_comparison() -> None:
+    catalog = CatalogIndex.from_json_file(CATALOG_PATH)
+    pack_query = "три упаковки масла сливочного 82,5%"
+    followup_query = "давай 900 г вместо 750"
+
+    parsed_packs = ParsedQuery(
+        product_name="масло сливочное 82.5%",
+        search_variants=["масло сливочное 82.5%", "масло слив 82.5%"],
+        quantity=None,
+        unit=None,
+        required_attributes=["82.5%"],
+        allowed_substitutions=[],
+        pack_count=3,
+    )
+    refined_900 = ParsedQuery(
+        product_name="масло сливочное 82.5%",
+        search_variants=["масло сливочное 82.5%", "масло слив 82.5%"],
+        quantity=0.9,
+        unit="kg",
+        required_attributes=["82.5%"],
+        allowed_substitutions=[],
+        pack_count=None,
+    )
+    butter_judgments = JudgeResponse(
+        decisions=[
+            CandidateJudgment(offer_id="P021", tier="exact", reason="совпадает"),
+            CandidateJudgment(offer_id="P022", tier="exact", reason="совпадает"),
+            CandidateJudgment(offer_id="P023", tier="exact", reason="совпадает"),
+            CandidateJudgment(offer_id="P024", tier="reject", reason="72.5%"),
+        ]
+    )
+
+    service = ProcurementService(
+        catalog=catalog,
+        llm=FakeLLMClient(
+            parsed_by_text={pack_query: parsed_packs},
+            judgments_by_text={
+                pack_query: butter_judgments,
+                followup_query: butter_judgments,
+            },
+            refined_by_text={followup_query: refined_900},
+        ),
+    )
+
+    clarify_resp = asyncio.run(service.process_query(pack_query))
+    assert clarify_resp.needs_clarification is True
+    assert clarify_resp.selected is None
+    assert len(clarify_resp.clarification_options) == 3
+    assert [opt.pack_quantity for opt in clarify_resp.clarification_options] == [
+        0.18,
+        0.5,
+        1,
+    ]
+
+    app = create_app(service=service)
+    with TestClient(app=app) as client:
+        recalc = client.post(
+            "/search",
+            json={
+                "query": followup_query,
+                "previous_need": {
+                    "product_name": "масло сливочное 82.5%",
+                    "search_variants": ["масло сливочное 82.5%"],
+                    "quantity": 0.75,
+                    "unit": "kg",
+                    "required_attributes": ["82.5%"],
+                    "allowed_substitutions": [],
+                },
+            },
+        )
+        assert recalc.status_code == 201
+        body = recalc.json()
+        assert body["status"] == "exact"
+        assert body["selected"]["offer"]["offer_id"] == "P022"
+        assert body["selected"]["total_rub"] == 920
+        assert body["selected"]["surplus"] == 0.1
+        assert len(body["alternatives"]) == 3
+        assert body["comparison_note"] is not None
+        assert "P021" in body["comparison_note"]
+
+
+def test_bonus3_basket_control_example_and_invalid_basket() -> None:
+    catalog = CatalogIndex.from_json_file(CATALOG_PATH)
+    basket_text = "12 л пастеризованного молока 3,2% и 45 куриных яиц С1"
+    milk_item = "12 л пастеризованного молока 3,2%"
+    eggs_item = "45 куриных яиц С1"
+
+    parsed_map = {
+        milk_item: ParsedQuery(
+            product_name="молоко коровье пастеризованное 3.2%",
+            search_variants=["молоко пастеризованное 3.2%", "молоко 3.2% паст"],
+            quantity=12.0,
+            unit="l",
+            required_attributes=["3.2%", "пастеризованное"],
+            allowed_substitutions=[],
+        ),
+        eggs_item: ParsedQuery(
+            product_name="яйцо куриное С1",
+            search_variants=["яйцо куриное С1", "яйца кур С1"],
+            quantity=45.0,
+            unit="pcs",
+            required_attributes=["С1", "куриное"],
+            allowed_substitutions=[],
+        ),
+    }
+    judgments_map = {
+        milk_item: JudgeResponse(
+            decisions=[
+                CandidateJudgment(offer_id="P011", tier="exact", reason="совпадает"),
+                CandidateJudgment(offer_id="P012", tier="exact", reason="совпадает"),
+            ]
+        ),
+        eggs_item: JudgeResponse(
+            decisions=[
+                CandidateJudgment(offer_id="P041", tier="exact", reason="совпадает"),
+                CandidateJudgment(offer_id="P042", tier="exact", reason="совпадает"),
+                CandidateJudgment(offer_id="P043", tier="exact", reason="совпадает"),
+            ]
+        ),
+    }
+
+    service = ProcurementService(
+        catalog=catalog,
+        llm=FakeLLMClient(
+            parsed_by_text=parsed_map,
+            judgments_by_text=judgments_map,
+            splits_by_text={basket_text: [milk_item, eggs_item]},
+        ),
+    )
+    app = create_app(service=service)
+
+    with TestClient(app=app) as client:
+        resp = client.post("/basket", json={"query": basket_text})
+        assert resp.status_code == 201
+        data = resp.json()
+        assert data["status"] == "ok"
+        assert data["goods_total_rub"] == 1980
+        assert data["delivery_total_rub"] == 0
+        assert data["grand_total_rub"] == 1980
+        assert len(data["supplier_orders"]) == 1
+        assert data["supplier_orders"][0]["supplier_id"] == "S3"
+        chosen_ids = {line["selected"]["offer"]["offer_id"] for line in data["items"]}
+        assert chosen_ids == {"P011", "P043"}
+
+        failed_min = client.post(
+            "/basket",
+            json={
+                "items": [eggs_item],
+                "tariffs": [
+                    {"supplier_id": "S1", "min_order_rub": 600, "delivery_rub": 200},
+                    {"supplier_id": "S2", "min_order_rub": 900, "delivery_rub": 350},
+                    {"supplier_id": "S3", "min_order_rub": 1000, "delivery_rub": 0},
+                ],
+            },
+        )
+        assert failed_min.status_code == 201
+        failed_data = failed_min.json()
+        assert failed_data["status"] == "no_valid_basket"
+        assert failed_data["supplier_orders"] == []
+        assert failed_data["grand_total_rub"] is None
+
+
+def test_bonus4_import_csv_xlsx_and_export_csv() -> None:
+    pasted = (
+        "Товар\tКоличество\tЕдиница\tПримечание\n"
+        "Молоко пастеризованное 3,2%\t12\tл\t\n"
+        "Масло сливочное 82,5%\t3\tуп\t\n"
+        "Яйцо куриное С1\t\tшт\t\n"
+    )
+    parsed_text = parse_tabular_text(pasted)
+    assert parsed_text.total_rows == 3
+    assert parsed_text.valid_rows == 1
+    assert parsed_text.invalid_rows == 2
+    assert parsed_text.rows[0].is_valid is True
+    assert parsed_text.rows[0].normalized_quantity == 12
+    assert parsed_text.rows[0].normalized_unit == "l"
+    assert parsed_text.rows[1].is_valid is False
+    assert "упаковки" in parsed_text.rows[1].issues[0]
+    assert parsed_text.rows[2].is_valid is False
+
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append(["Товар", "Кол-во", "Ед"])
+    ws.append(["Масло сливочное 82,5%", 750, "г"])
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    parsed_xlsx = parse_uploaded_file("order.xlsx", buf.getvalue())
+    assert parsed_xlsx.total_rows == 1
+    assert parsed_xlsx.valid_rows == 1
+    assert parsed_xlsx.rows[0].normalized_quantity == 0.75
+    assert parsed_xlsx.rows[0].normalized_unit == "kg"
+
+    csv_bytes = build_export_csv(
+        [
+            ExportLine(
+                offer_id="P011",
+                packs=12,
+                supplier_id="S3",
+                name="Молоко коровье пастеризованное 3,2%, 1 л",
+                quantity=12,
+                unit="l",
+                total_rub=1140,
+            )
+        ]
+    )
+    csv_text = csv_bytes.decode("utf-8-sig")
+    assert csv_text.startswith("offer_id,packs,")
+    assert "P011,12,S3," in csv_text
+
+    catalog = CatalogIndex.from_json_file(CATALOG_PATH)
+    app = create_app(
+        service=ProcurementService(catalog=catalog, llm=FakeLLMClient({}, {}))
+    )
+    with TestClient(app=app) as client:
+        upload_resp = client.post(
+            "/import/parse",
+            files={"data": ("order.xlsx", buf.getvalue(), "application/octet-stream")},
+        )
+        assert upload_resp.status_code == 201
+        assert upload_resp.json()["valid_rows"] == 1
+
+        export_resp = client.post(
+            "/export/csv",
+            json={"lines": [{"offer_id": "P011", "packs": 12}]},
+        )
+        assert export_resp.status_code == 201
+        assert "text/csv" in export_resp.headers["content-type"]
+        assert "P011,12," in export_resp.text

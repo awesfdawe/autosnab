@@ -13,27 +13,47 @@ from openai.types.shared_params.response_format_json_schema import (
     ResponseFormatJSONSchema,
 )
 
-from autosnab.models import CatalogOffer, JudgeResponse, LLMApiMode, ParsedQuery
+from autosnab.models import (
+    BasketItemSplit,
+    CatalogOffer,
+    JudgeResponse,
+    LLMApiMode,
+    ParsedQuery,
+)
 
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 _PARSE_SYSTEM_PROMPT = """Извлеки структурированную потребность из B2B-заявки на русском языке.
-Отвечай строго JSON-объектом: {"product_name": string, "search_variants": string[], "quantity": number|null, "unit": "l"|"kg"|"pcs"|null, "required_attributes": string[], "allowed_substitutions": string[], "unit_error": string|null}.
+Отвечай строго JSON-объектом: {"product_name": string, "search_variants": string[], "quantity": number|null, "unit": "l"|"kg"|"pcs"|null, "required_attributes": string[], "allowed_substitutions": string[], "unit_error": string|null, "pack_count": integer|null}.
 
 Правила:
 - product_name: нормализованное название товара без количества и фасовки (десятичную запятую заменяй на точку, латинские буквы в маркировках вроде C1 приводи к кириллице С1).
 - search_variants: 4-6 коротких вариантов (массив строк) для нечеткого поиска по прайсу (синонимы, возможные сокращения/корни, общее название товара без второстепенных деталей).
-- quantity, unit: пересчитай в базовые единицы: г/гр -> kg (/1000), кг -> kg, мл -> l (/1000), л -> l, шт -> pcs, дес -> pcs (*10). Не пересчитывай массу в объем или штуки. Если количество не задано или указаны упаковки без фасовки ("3 упаковки масла"), верни quantity=null и причину в unit_error.
+- quantity, unit: пересчитай в базовые единицы: г/гр -> kg (/1000), кг -> kg, мл -> l (/1000), л -> l, шт -> pcs, дес -> pcs (*10). Не пересчитывай массу в объем или штуки. Если количество не задано или указаны упаковки без размера фасовки ("три упаковки масла"), верни quantity=null, unit=null, pack_count=число упаковок (или null если не задано) и причину в unit_error.
 - required_attributes: массив строк только со свойствами самого продукта (жирность, сорт, категория, обработка, термическое состояние, вид и т.п.), без количества и фасовки заказа.
 - allowed_substitutions: массив строк только с заменами, явно разрешенными в тексте запроса (иначе []).
-- unit_error: строка с причиной ошибки количества/единиц или null."""
+- unit_error: строка с причиной ошибки количества/единиц или null.
+- pack_count: целое число упаковок/пачек/лотков/коробок, если в запросе указано число упаковок без размера фасовки, иначе null."""
+
+_REFINE_SYSTEM_PROMPT = """Обнови структурированную B2B-потребность по уточняющей реплике пользователя на русском языке.
+Отвечай строго JSON-объектом: {"product_name": string, "search_variants": string[], "quantity": number|null, "unit": "l"|"kg"|"pcs"|null, "required_attributes": string[], "allowed_substitutions": string[], "unit_error": string|null, "pack_count": integer|null}.
+
+Правила:
+- Если пользователь меняет только количество или единицу (например "давай 900 г вместо 750"), СОХРАНИ product_name, search_variants, required_attributes и allowed_substitutions из previous_need, обнови только quantity/unit и сбрось pack_count=null, unit_error=null.
+- Если в previous_need был pack_count (например 3 упаковки) и пользователь уточняет размер одной упаковки (например "1 кг" или "по 500 г"), вычисли quantity = pack_count * размер_упаковки в базовых единицах (kg/l/pcs), задай unit, сбрось pack_count=null и unit_error=null, сохранив остальные поля.
+- Если пользователь добавляет/меняет разрешение замены ("можно замороженное") или признак, обнови только соответствующее поле, сохранив остальное.
+- Если пользователь называет совершенно другой товар, разбери запрос с нуля."""
+
+_BASKET_SPLIT_SYSTEM_PROMPT = """Разбей многопозиционную B2B-заявку на русском языке на отдельные самодостаточные товарные позиции.
+Отвечай строго JSON-объектом: {"items": string[]}.
+Каждая строка в items должна сохранять товар, его количество, единицу измерения, обязательные характеристики и разрешенные для него замены."""
 
 _JUDGE_SYSTEM_PROMPT = """Оцени соответствие кандидатов из B2B-каталога запросу ресторана. Для каждого offer_id верни tier ("exact" | "analog" | "reject") и краткую reason на русском. Отвечай строго JSON: {"decisions": [{"offer_id": string, "tier": "exact" | "analog" | "reject", "reason": string}]}.
 
 Правила:
 - exact: совпадает сам продукт и все обязательные характеристики. Синонимы, торговые сокращения и разная запись одного значения (3,2%/3.2%, С1/C1) — это exact. Размер фасовки и тип тары (монолит, короб, лоток, мешок, ящик) не являются несоответствием. Любое отличие в жирности, сорте, категории, обработке, термическом состоянии, виде/части продукта или замена на имитационный/растительный аналог — НЕ exact.
 - analog: допустим только при непустом allowed_substitutions, когда кандидат отличается исключительно по явно разрешенному условию, сохраняя все прочие обязательные свойства. Если allowed_substitutions пуст, используй только exact или reject.
-- reject: все остальные случаи, включая несовпадение base_unit с unit.
+- reject: все остальные случаи, включая несовпадение base_unit с unit (если unit не null).
 - Цену, фасовку и достаточность остатка не оценивай — их проверяет код."""
 
 _PARSE_JSON_SCHEMA: JSONSchema = {
@@ -50,6 +70,7 @@ _PARSE_JSON_SCHEMA: JSONSchema = {
             "required_attributes",
             "allowed_substitutions",
             "unit_error",
+            "pack_count",
         ],
         "properties": {
             "product_name": {"type": "string"},
@@ -59,6 +80,20 @@ _PARSE_JSON_SCHEMA: JSONSchema = {
             "required_attributes": {"type": "array", "items": {"type": "string"}},
             "allowed_substitutions": {"type": "array", "items": {"type": "string"}},
             "unit_error": {"type": ["string", "null"]},
+            "pack_count": {"type": ["integer", "null"]},
+        },
+    },
+}
+
+_BASKET_SPLIT_JSON_SCHEMA: JSONSchema = {
+    "name": "basket_split",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["items"],
+        "properties": {
+            "items": {"type": "array", "items": {"type": "string"}},
         },
     },
 }
@@ -94,6 +129,12 @@ _JUDGE_JSON_SCHEMA: JSONSchema = {
 
 class LLMClient(Protocol):
     async def parse_query(self, text: str) -> ParsedQuery: ...
+
+    async def refine_query(
+        self, previous_need: ParsedQuery, follow_up: str
+    ) -> ParsedQuery: ...
+
+    async def split_basket_items(self, text: str) -> list[str]: ...
 
     async def judge_candidates(
         self,
@@ -224,6 +265,31 @@ class OpenAILLMClient:
             json_schema=_PARSE_JSON_SCHEMA,
         )
         return msgspec.json.decode(raw, type=ParsedQuery)
+
+    async def refine_query(
+        self,
+        previous_need: ParsedQuery,
+        follow_up: str,
+    ) -> ParsedQuery:
+        payload = {
+            "previous_need": msgspec.to_builtins(previous_need),
+            "follow_up": follow_up,
+        }
+        raw = await self._complete_structured(
+            system_prompt=_REFINE_SYSTEM_PROMPT,
+            user_payload=msgspec.json.encode(payload).decode("utf-8"),
+            json_schema=_PARSE_JSON_SCHEMA,
+        )
+        return msgspec.json.decode(raw, type=ParsedQuery)
+
+    async def split_basket_items(self, text: str) -> list[str]:
+        raw = await self._complete_structured(
+            system_prompt=_BASKET_SPLIT_SYSTEM_PROMPT,
+            user_payload=msgspec.json.encode({"query": text}).decode("utf-8"),
+            json_schema=_BASKET_SPLIT_JSON_SCHEMA,
+        )
+        split = msgspec.json.decode(raw, type=BasketItemSplit)
+        return [item.strip() for item in split.items if item and item.strip()]
 
     async def judge_candidates(
         self,

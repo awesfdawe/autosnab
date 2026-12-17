@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>АвтоСнаб - ИИ-подбор по каталогу</title>
+  <title>АвтоСнаб — ИИ-подбор по каталогу</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -15,26 +15,95 @@
   </header>
 
   <main class="container main-content">
-    <section class="search-section" aria-label="Поиск по заявке">
-      <form id="search-form" class="search-bar">
-        <label for="query-input" class="sr-only">Поисковый запрос</label>
-        <input
-          id="query-input"
-          name="query"
-          type="text"
-          class="search-input"
-          placeholder="Опишите заявку, например: Нужно 750 г сливочного масла 82,5%"
-          autocomplete="off"
-          required
-        >
-        <button id="search-submit" type="submit" class="btn-primary">
-          Подобрать
+    <section class="workspace-section" aria-label="Рабочая область подбора">
+      <div class="mode-tabs" role="tablist" aria-label="Режимы работы">
+        <button type="button" class="mode-tab is-active" data-mode="single" role="tab" aria-selected="true">
+          Подбор позиции
         </button>
-      </form>
+        <button type="button" class="mode-tab" data-mode="basket" role="tab" aria-selected="false">
+          Общая корзина
+        </button>
+        <button type="button" class="mode-tab" data-mode="import" role="tab" aria-selected="false">
+          Загрузка CSV / XLSX
+        </button>
+      </div>
 
-      <div id="search-error" class="alert-error" hidden></div>
+      <div id="mode-single" class="mode-pane">
+        <form id="search-form" class="search-bar">
+          <label for="query-input" class="sr-only">Поисковый запрос</label>
+          <input
+            id="query-input"
+            name="query"
+            type="text"
+            class="search-input"
+            placeholder="Например: Нужно 750 г сливочного масла 82,5%"
+            autocomplete="off"
+            required
+          >
+          <button id="search-submit" type="submit" class="btn-primary">
+            Подобрать
+          </button>
+        </form>
 
-      <section id="result-panel" class="result-panel" hidden aria-live="polite"></section>
+        <div id="dialogue-bar" class="dialogue-bar" hidden>
+          <span id="dialogue-context-text" class="dialogтри упаковки масла сливочного 82,5%ue-context-text"></span>
+          <button id="reset-dialogue" type="button" class="btn-link">Новый запрос</button>
+        </div>
+
+        <div id="search-error" class="alert-error" hidden></div>
+        <section id="result-panel" class="result-panel" hidden aria-live="polite"></section>
+      </div>
+
+      <div id="mode-basket" class="mode-pane" hidden>
+        <form id="basket-form" class="basket-form">
+          <label for="basket-input" class="sr-only">Список товаров для корзины</label>
+          <textarea
+            id="basket-input"
+            class="basket-textarea"
+            rows="2"
+            placeholder="Например: 12 л пастеризованного молока 3,2% и 45 куриных яиц С1"
+            required
+          ></textarea>
+          <div class="basket-form-footer">
+            <div id="tariffs-strip" class="tariffs-strip"></div>
+            <button id="basket-submit" type="submit" class="btn-primary">
+              Рассчитать корзину
+            </button>
+          </div>
+        </form>
+
+        <div id="basket-error" class="alert-error" hidden></div>
+        <section id="basket-panel" class="result-panel" hidden aria-live="polite"></section>
+      </div>
+
+      <div id="mode-import" class="mode-pane" hidden>
+        <div class="import-box">
+          <div class="import-inputs">
+            <label class="file-drop">
+              <input id="import-file" type="file" accept=".csv,.xlsx,.xlsm,.tsv,.txt" hidden>
+              <span class="file-drop-title">Выбрать CSV или XLSX</span>
+              <span id="import-file-name" class="file-drop-sub">или вставьте строки таблицы справа</span>
+            </label>
+            <div class="import-paste-wrap">
+              <textarea
+                id="import-text"
+                class="basket-textarea"
+                rows="3"
+                placeholder="Вставьте таблицу из Excel/CSV (например: Товар ; Кол-во ; Ед. изм.)"
+              ></textarea>
+              <div class="import-actions">
+                <button id="import-parse-btn" type="button" class="btn-primary">
+                  Распознать строки
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="import-error" class="alert-error" hidden></div>
+        <section id="import-preview-panel" class="result-panel" hidden aria-live="polite"></section>
+        <section id="import-result-panel" class="result-panel" hidden aria-live="polite"></section>
+      </div>
     </section>
 
     <section class="catalog-section" aria-label="Каталог предложений">
