@@ -4,7 +4,7 @@ import time
 import msgspec
 
 from autosnab.basket import optimize_basket
-from autosnab.catalog import CatalogIndex, ScoredCandidate
+from autosnab.catalog import CatalogIndex, ScoredCandidate, normalize_text
 from autosnab.llm import LLMClient
 from autosnab.models import (
     BasketResponse,
@@ -23,6 +23,26 @@ from autosnab.selector import (
     evaluate_offer,
     select_best_offers,
 )
+
+
+def _build_search_queries(parsed: ParsedQuery) -> list[str]:
+    result: list[str] = []
+    seen_norms: set[str] = set()
+    seen_token_sets: set[tuple[str, ...]] = set()
+    for raw in [parsed.product_name, *parsed.search_variants]:
+        cleaned = raw.strip()
+        if not cleaned:
+            continue
+        norm = normalize_text(cleaned)
+        if not norm:
+            continue
+        token_sig = tuple(sorted(norm.split()))
+        if norm in seen_norms or token_sig in seen_token_sets:
+            continue
+        seen_norms.add(norm)
+        seen_token_sets.add(token_sig)
+        result.append(cleaned)
+    return result
 
 
 def _build_trace(
@@ -160,13 +180,7 @@ class ProcurementService:
                 {"parse": parse_ms, "fuzzy": 0.0, "judge": 0.0, "total": total_ms},
             )
 
-        search_queries = list(
-            dict.fromkeys(
-                item.strip()
-                for item in [parsed.product_name, *parsed.search_variants]
-                if item and item.strip()
-            )
-        )
+        search_queries = _build_search_queries(parsed)
         if not search_queries:
             total_ms = round((time.perf_counter() - total_start) * 1000, 1)
             return (

@@ -23,7 +23,7 @@ from autosnab.models import (
     ParsedQuery,
 )
 from autosnab.selector import select_best_offers
-from autosnab.service import ProcurementService
+from autosnab.service import ProcurementService, _build_search_queries
 
 CATALOG_PATH = Path(__file__).resolve().parent.parent / "catalog.json"
 
@@ -773,3 +773,26 @@ def test_bonus4_import_csv_xlsx_and_export_csv() -> None:
         assert export_resp.status_code == 201
         assert "text/csv" in export_resp.headers["content-type"]
         assert "P011,12," in export_resp.text
+
+
+def test_build_search_queries_deduplication() -> None:
+    parsed = ParsedQuery(
+        product_name="Томаты сливовидные",
+        search_variants=[
+            "томаты сливовидные",
+            "Томаты черри",
+            "черри томаты",
+            "помидоры сливка",
+            "помидоры черри",
+        ],
+        quantity=0.5,
+        unit="kg",
+        required_attributes=["сливовидные"],
+        allowed_substitutions=["черри"],
+    )
+    assert _build_search_queries(parsed) == [
+        "Томаты сливовидные",
+        "Томаты черри",
+        "помидоры сливка",
+        "помидоры черри",
+    ]
